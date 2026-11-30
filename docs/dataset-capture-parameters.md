@@ -39,7 +39,7 @@ Cập nhật 2026-10-29.
 per-class mAP, iterate (oversample soldier / tăng epochs) nếu soldier yếu. Backup: Roboflow
 ~4.8k soldier (cần token, deferred) → soldier ~8k nếu cần.
 
-## 3. Footage tự quay (i1 Pro / Mini 2 SE) — SẼ BỔ SUNG khi đi quay
+## 3. Footage tự quay (i1 Pro / Mini 2) — SẼ BỔ SUNG khi đi quay
 
 Nguồn gold-standard, góc UAV thật, **có tham số cố định** (khác 4 nguồn public trên).
 Mỗi lần thu ghi vào log:

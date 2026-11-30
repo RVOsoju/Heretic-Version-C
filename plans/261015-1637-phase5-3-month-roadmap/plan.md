@@ -20,7 +20,7 @@ source: skill
 Kế hoạch thực thi Phase 5 (definition of done của đồ án) trong đúng 12 tuần, ngân sách 0 đồng:
 chỉ dùng laptop TUF F15 (runtime), server 4× RTX 5000 Ada (fine-tune), UAV demo:
 **i1 Pro** (mini drone 360–480P, WiFi → app phone — chim tập, đã có tay 23/10) +
-**DJI Mini 2 SE** (249g, GPS + áp kế + gimbal 1080P — demo chính, user mua riêng, chưa có).
+**DJI Mini 2** (249g, GPS + áp kế + gimbal 4K — demo chính, user mua riêng, chưa có).
 Mỗi tuần có 1 deliverable đo được; mọi điểm mù được ghi nhận và có deadline giải quyết.
 Nguồn scope: `docs/project-overview-pdr.md` (S1–S7, AC1–AC11).
 
@@ -40,14 +40,14 @@ không thermal. TelemetryFeed interface (UDP 8888, JSON `{id,lat,lon,t}`) giữ 
 | **W6** | 23/11–29/11 | Video source abstraction (`--source webcam/rtsp/uvc/file/window`); hiệu chỉnh YOLO cho 360P → **M3 done** — **code ✓ 19/11**: `tactical_video_source.py` (5 kinds) + `--source`/`--source-url` + `bench_window_capture.py` | ≥15fps @360P; người trong khung → cảnh báo <2s (nửa AC8) — đo laptop 23/11 (W6d3/d4) |
 | **W7** | 30/11–06/12 | **Badge target trong/ngoài tầm nhìn** (cone visual trên minimap đã BỎ theo user 11/16 — minimap hiện = radar heading-up + mũi tên N + `--heading`; FOV indicator giữ dạng text badge) + tuần tra + **chế độ follow target** (MAVLink qua DJI Virtual Port nếu verify OK, nếu không = route gợi ý tay + HUD chỉ hướng) + **tam giác phân GPS** (`tactical_geolocation.py`: pose UAV + pixel → lat/lon target; `alt` vào payload UDP; đo FOV → B1) | `--sim` lộ trình waypoint: **UAV bay theo vị trí mục tiêu**, **khoảng cách target→lính sai <15%** so ground truth (AC6 sim) |
 | **W8** | 07/12–13/12 | Tích hợp full: telemetry qua mạng riêng, 4 chế độ degradation (full/position-only/local/**mất video → frame cuối + banner MẤT LIÊN KẾT**), link-loss test → **M4 done** | AC6 (bay thật nếu được, nếu không sim+bench); AC8: 10 phút live ổn định; cắt link → local ≤5s không crash |
-| **W9** | 14/12–20/12 | Field test 1 với UAV demo (Mini 2 SE; i1 Pro nếu chưa kịp) — 5 kịch bản, ghi log + video | Log: 5/5 kịch bản chạy, issue list đã triage (critical/minor) |
+| **W9** | 14/12–20/12 | Field test 1 với UAV demo (Mini 2; i1 Pro nếu chưa kịp) — 5 kịch bản, ghi log + video | Log: 5/5 kịch bản chạy, issue list đã triage (critical/minor) |
 | **W10** | 21/12–27/12 | Stress: VRAM 4GB, link loss, latency + fix | AC9: <3.8GB/30s, OOM → `--cpu` khởi động lại OK; 5 vòng cắt/ghép link ≤5s |
 | **W11** | 28/12–03/01 | Demo end-to-end 10 phút (kịch bản PDR §7) + 2 buổi rehearsal | AC11: 1 lượt chạy không interrupt, có ghi hình; re-verify AC1–AC11 |
 | **W12** | 04/01–10/01 | Tài liệu đồ án (cập nhật `docs/`, báo cáo cuối) + buffer | `docs/` đồng bộ (deployment + mạng riêng, PDR status, BOM status); báo cáo đồ án đủ bảng kết quả AC1–AC11 |
 
 **Ngoài plan (11/16–18):** TensorRT export script (engine build + FPS test = phía laptop, user) ·
 minimap radar heading-up + `--heading` (độ la bàn) + mũi tên N — sẵn chờ module GY-85 (user mua;
-DJI Mobile SDK không hỗ trợ Mini 2 SE → heading từ la bàn mặt đất, không từ drone).
+DJI Mobile SDK không hỗ trợ Mini 2 → heading từ la bàn mặt đất, không từ drone).
 Plan `261116-1156-tensorrt-minimap-radar` (completed).
 
 ## Sơ đồ hệ thống
@@ -56,14 +56,14 @@ Plan `261116-1156-tensorrt-minimap-radar` (completed).
                     MẠNG RIÊNG (WPA2 WiFi) + UDP 8888
   ┌────────────────────────────┐          ┌─────────────────────────────────────────────┐
   │  UAV DEMO                  │          │  LAPTOP C2 — TUF F15 (RTX 3050 4GB, Win11)  │
-  │  i1 Pro (tập) / Mini 2 SE  │  video   │                                             │
+  │  i1 Pro (tập) / Mini 2  │  video   │                                             │
   │  (demo: GPS + gimbal)      │          │  YOLO 8c + ByteTrack → TrackStore          │
   │  camera ───────────────────┼─────────►│    → gater (key = track_id) → câu cảnh báo │
   │   WiFi → app phone (DJI Fly)          │      (template 0ms; SLM qwen2.5 optional)  │
   │   → AirPlay → laptop      │          │    → HUD OpenCV: box + minimap + cone FOV  │
   │                            │ position │  TelemetryFeed UDP :8888 (interface giữ    │
   │  GPS + alt + góc gimbal    │          │  nguyên, TTL 5s = STALE_AFTER_S)           │
-  │  (Mini 2 SE) ──────────────┼─────────►│                                             │
+  │  (Mini 2) ──────────────┼─────────►│                                             │
   └────────────────────────────┘  1Hz     └─────────────────────────────────────────────┘
                                     JSON
   ┌────────────────────────────┐          ┌─────────────────────────────────────────────┐
@@ -80,12 +80,12 @@ dữ liệu cũ >5s tự vô hiệu — cơ chế `STALE_AFTER_S` đã có ở `
 
 | # | Điểm mù | Impact | Khi nào hết mù | Cách giải quyết |
 |---|---------|--------|----------------|-----------------|
-| B1 | **alt + FOV thực của Mini 2 SE** (input tam giác phân GPS) — *downlink đã rõ 23/10: cả i1 Pro lẫn Mini 2 SE đều WiFi → app phone → mirror → laptop (sửa 19/11: iPhone là iOS → **AirPlay**)* | Variant video W6 = mirror window (**AirPlay**; chốt 23/10, sửa 19/11); geolocation W7 (nominal h=30m, FOV 60° tới đó) | **Khi Mini 2 SE về tay + 1 tuần** | **Đo FOV (bay 30m, đánh dấu 2 điểm cách 10m, đếm pixel) + verify alt + đọc góc gimbal app**; ghi kết quả vào đây; tới trước W9 (field test) |
-| B2 | **MAVLink/GCS** — Mini 2 SE: **DJI Virtual Port** (MAVLink tập hợp giới hạn: telemetry + GOTO/waypoint) — verify thực | W7: upload waypoint tự động (variant A) vs bay tay theo route gợi ý (variant B — build trước) | **Khi Mini 2 SE về tay + 1 tuần** | DJI Assistant/virtual port + QGroundControl; i1 Pro: không MAVLink (chỉ chim tập) |
-| B3 | **Vị trí UAV** — Mini 2 SE: **có GPS + áp kế** ✓ (spec 23/10); i1 Pro: không GPS (chỉ chim tập) | W7 tam giác phân GPS khả thi với Mini 2 SE | **Đóng khi Mini 2 SE về tay** (verify GPS lock + alt) | i1 Pro không block gì (chỉ tập bay + test AirPlay bridge) |
+| B1 | **alt + FOV thực của Mini 2** (input tam giác phân GPS) — *downlink đã rõ 23/10: cả i1 Pro lẫn Mini 2 đều WiFi → app phone → mirror → laptop (sửa 19/11: iPhone là iOS → **AirPlay**)* | Variant video W6 = mirror window (**AirPlay**; chốt 23/10, sửa 19/11); geolocation W7 (nominal h=30m, FOV 60° tới đó) | **Khi Mini 2 về tay + 1 tuần** | **Đo FOV (bay 30m, đánh dấu 2 điểm cách 10m, đếm pixel) + verify alt + đọc góc gimbal app**; ghi kết quả vào đây; tới trước W9 (field test) |
+| B2 | **MAVLink/GCS** — Mini 2: **DJI Virtual Port** (MAVLink tập hợp giới hạn: telemetry + GOTO/waypoint) — verify thực | W7: upload waypoint tự động (variant A) vs bay tay theo route gợi ý (variant B — build trước) | **Khi Mini 2 về tay + 1 tuần** | DJI Assistant/virtual port + QGroundControl; i1 Pro: không MAVLink (chỉ chim tập) |
+| B3 | **Vị trí UAV** — Mini 2: **có GPS + áp kế** ✓ (spec 23/10); i1 Pro: không GPS (chỉ chim tập) | W7 tam giác phân GPS khả thi với Mini 2 | **Đóng khi Mini 2 về tay** (verify GPS lock + alt) | i1 Pro không block gì (chỉ tập bay + test AirPlay bridge) |
 | B4 | Node ESP32+NEO-6M trong BOM **chưa mua** (`hardware-bom.md` ghi "chưa mua") | Không có node GPS vật lý → demo dùng `--soldier-gps` + đồng đội mô phỏng | W1 | Đếm kho; nếu không có → dùng đường sim (code đã hỗ trợ) |
 | B5 | **MVRSD qua Baidu pan** — server có truy cập không? | — | **✓ ĐÓNG 27/10** | MVRSD đã tải qua **mirror InvictusRex (GitHub LFS)** — không cần Baidu; 13,582 ảnh verify YOLO format |
-| B6 | **Chất lượng 360P** (người 20m ≈ 40–60px) | Detection rớt → phải tune imgsz/NMS ở W6 | W1 (video tổng hợp); retest frame thật khi UAV về | **W1d5 ✓ (19/10):** `test_360p_precision.py` — 30 frame 640×360 (bus.jpg pan): **P 0.74 / R 0.79** (conf ≥0.25, person ~170px) — người to; khi bay thật (i1 Pro / Mini 2 SE) retest frame thật (người 16–40px) mới là dữ liệu quyết định |
+| B6 | **Chất lượng 360P** (người 20m ≈ 40–60px) | Detection rớt → phải tune imgsz/NMS ở W6 | W1 (video tổng hợp); retest frame thật khi UAV về | **W1d5 ✓ (19/10):** `test_360p_precision.py` — 30 frame 640×360 (bus.jpg pan): **P 0.74 / R 0.79** (conf ≥0.25, person ~170px) — người to; khi bay thật (i1 Pro / Mini 2) retest frame thật (người 16–40px) mới là dữ liệu quyết định |
 | B7 | **SIM 4G** có sẵn không | Không có → chỉ WiFi (tầm ngắn), demo phải trong vùng phủ AP | W5 | Kiểm tra kho; không ảnh hưởng kiến trúc (4G là uplink dự phòng) |
 | B9 | **Nguồn ảnh class `soldier`** — user đã tìm 26/10: **Mendeley ~8k** (bird's-eye, YOLO format, Soldier/Drone/Tank/People, label CVAT→YOLO .txt — `data.mendeley.com/datasets/9z7yrcrpjk`) + **Roboflow ~4.8k** (backup, v1, export YOLOv8/v11 — `universe.roboflow.com/1-ukcc8/uav-tank-soldier-cjbmf`) | Verify fail (license/chất lượng label) → không fine-tune được `soldier` (chỉ còn `person`) | **✓ Mendeley verify xong sớm 27/10** | Mendeley: 7,985 ảnh / 16,341 boxes (soldier 3,436), license CC BY 4.0, spot-check label + render 4 class OK, fix 782 file thiếu newline; map Soldier→soldier, Tank→military_vehicle, People→person, Drone→loại (952 ảnh negative train); **Roboflow = deferred backup** (cần token, không block); tham số thu: bird's-eye/altitude variation, không số cố định → ghi báo cáo; fallback footage i1 Pro (bonus domain-adapt) giữ nguyên |
 
@@ -122,16 +122,16 @@ dữ liệu cũ >5s tự vô hiệu — cơ chế `STALE_AFTER_S` đã có ở `
 - **P2 → P5** — model 8 class dùng trong demo W11.
 - **P3 → P4** — integration cần mạng riêng + camera 360P đã có.
 - **P4 → P5** — field test/demo trên hệ tích hợp xong.
-- **Ngoại bộ:** UAV demo — i1 Pro **đã có tay 23/10 (chim tập)**; Mini 2 SE **chưa có** (user mua riêng) — gate B1–B3 còn lại (đo FOV/alt + verify DJI Virtual Port) khi Mini 2 SE về tay; chỉ block khối W5–W8 (bay thật W8/W9), **W1–W4 không bị block** (sim-first); quyền truy cập Baidu (gate B5, khối W4); nguồn ảnh `soldier` (gate B9, khối W4 train).
+- **Ngoại bộ:** UAV demo — i1 Pro **đã có tay 23/10 (chim tập)**; Mini 2 **chưa có** (user mua riêng) — gate B1–B3 còn lại (đo FOV/alt + verify DJI Virtual Port) khi Mini 2 về tay; chỉ block khối W5–W8 (bay thật W8/W9), **W1–W4 không bị block** (sim-first); quyền truy cập Baidu (gate B5, khối W4); nguồn ảnh `soldier` (gate B9, khối W4 train).
 
 ## Open questions
 
-1. **Downlink video** — ĐÃ RÕ (23/10): i1 Pro + Mini 2 SE đều **WiFi → app phone** (DJI Fly) → bridge **mirror → laptop** (variant video W6 chốt; **sửa 19/11: iPhone là iOS → AirPlay, không scrcp** — scrcp/adb chỉ chạy Android). UAV "được cấp" (nếu về) vẫn là lựa chọn thay thế.
-2. **DJI Virtual Port** (Mini 2 SE) có GOTO/waypoint ổn định không (tuần tra tự động)? → verify khi nhận máy → variant A/B tuần tra W7.
+1. **Downlink video** — ĐÃ RÕ (23/10): i1 Pro + Mini 2 đều **WiFi → app phone** (DJI Fly) → bridge **mirror → laptop** (variant video W6 chốt; **sửa 19/11: iPhone là iOS → AirPlay, không scrcp** — scrcp/adb chỉ chạy Android). UAV "được cấp" (nếu về) vẫn là lựa chọn thay thế.
+2. **DJI Virtual Port** (Mini 2) có GOTO/waypoint ổn định không (tuần tra tự động)? → verify khi nhận máy → variant A/B tuần tra W7.
 3. Có sẵn **SIM 4G/data** nào không? → nếu không: chỉ WiFi riêng (demo trong vùng phủ AP).
 4. Module rung (haptic) có được cấp thêm sau này không? → giữ blocked; AC4 fallback flash + SLM.
 5. **Nguồn ảnh class `soldier`** (B9) — user đã tìm 26/10: Mendeley ~8k (bird's-eye, YOLO format) + Roboflow ~4.8k → verify license + chất lượng label + tham số thu W3d3; footage i1 Pro = bonus domain-adapt (không còn nguồn chính).
-6. Alt + góc gimbal — Mini 2 SE: **có áp kế + đọc góc gimbal trong app** ✓ (23/10) → input tam giác phân GPS (W7); verify số liệu thực khi nhận máy.
+6. Alt + góc gimbal — Mini 2: **có áp kế + đọc góc gimbal trong app** ✓ (23/10) → input tam giác phân GPS (W7); verify số liệu thực khi nhận máy.
 
 ## Validation Log
 
@@ -291,19 +291,19 @@ Q4_K_M (~2GB) — sweet spot, không đổi.
 checks = 14) · PDR (header, §1, S1, S7, AC10, §7, risks) · briefing (header, §1, §4, §5) ·
 plan.md (architecture).
 
-### Session 8 — 2026-10-23 (UAV demo chốt: i1 Pro + Mini 2 SE, W7 giữ nguyên)
+### Session 8 — 2026-10-23 (UAV demo chốt: i1 Pro + Mini 2, W7 giữ nguyên)
 
 **Bối cảnh:** UAV "được cấp" chưa rõ ngày về; user mua **i1 Pro** (Shopee, mini drone
 360–480P, WiFi → app phone 50–100m, 2.4GHz, pin 10–15 phút, không GPS, không MAVLink).
 **Decision (user chốt):** (1) **i1 Pro = chim tập** (rèn phi công + test AirPlay bridge);
-(2) **chờ DJI Mini 2 SE làm UAV demo chính** (249g, GPS + áp kế + gimbal 1080P, bay 31 phút,
+(2) **chờ DJI Mini 2 làm UAV demo chính** (249g, GPS + áp kế + gimbal 4K, bay 31 phút,
 user mua riêng ~7–9tr) — **W7 tam giác phân GPS giữ nguyên** (user không muốn bỏ W7);
 (3) downlink cả 2 drone = **WiFi → app phone → mirror → laptop** → **variant video W6 chốt** (sửa 19/11: iPhone là iOS → **AirPlay**, không scrcp)
-(loại RTSP/FPV 5.8G); (4) S4: Mini 2 SE có **DJI Virtual Port** (MAVLink giới hạn:
+(loại RTSP/FPV 5.8G); (4) S4: Mini 2 có **DJI Virtual Port** (MAVLink giới hạn:
 GOTO/waypoint) → patrol/follow mode đầy đủ, verify khi nhận máy; i1 Pro không MAVLink.
 **Impact:** plan.md (overview, sơ đồ, W7/W9, B1–B3, B6, dependencies, open Q1/Q2/Q6) ·
 PDR (header, giả định, S4, S6, AC8, risks, open Q1/Q2/Q6) · briefing (header, §1, §6, §7, §8).
-**Còn mở:** ngày mua Mini 2 SE (cần về trước W9); đo FOV/alt + verify virtual port (B1/B2
+**Còn mở:** ngày mua Mini 2 (cần về trước W9); đo FOV/alt + verify virtual port (B1/B2
 khi nhận máy); 5 câu spec i1 Pro (GPS/app/tilt/trần bay/pin) — giảm độ ưu tiên vì chỉ chim tập.
 
 ### Session 9 — 2026-10-26 (W2 done: object-height anchor + flash AC4 + test_tracking AC1/AC2/AC3 → M1 done)
@@ -401,3 +401,18 @@ soldier 3.4k (54:1) vẫn là điểm chú ý chính khi fine-tune.
 `dataset/coco-boat-subset/` + `dataset/heretic-8c/` (gitignored) · plan.md (W3 row, Session 12).
 **Còn mở:** Roboflow token (backup) · tham số thu UAV ghi báo cáo (W3) · **prep W4 fine-tune**
 (server multi-GPU + pin version ultralytics server==laptop) — user defer.
+
+### Session 13 — 2026-11-30 (UAV demo chính đổi Mini 2 SE → Mini 2 — Mini 2 SE hết hàng)
+
+**Bối cảnh:** Mini 2 SE hết hàng ở nơi mua; user chốt mua **DJI Mini 2** thay thế.
+**Decision (user chốt):** UAV demo chính = **DJI Mini 2** (thay Mini 2 SE). 2 model gần
+như giống nhau cho dự án: cùng 249g, GPS + áp kế, gimbal, OcuSync 2.0 (~6–10 km), bay
+31 phút, <250g — downlink AirPlay (DJI Fly → iPhone → laptop) giữ nguyên. Khác duy nhất:
+camera **4K** (Mini 2) thay 1080P (Mini 2 SE) — không ảnh hưởng pipeline 360P.
+**Impact:** plan.md (overview, W9, sơ đồ, B1–B3, B6, dependencies, open Q1/Q2/Q6) ·
+PDR (header, giả định, S3, S4, S6, AC8, risks, open Q) · briefing (header, §1, §6, §7, §8) ·
+network-setup (sơ đồ) · dataset-capture-parameters (mục 3) · phase-03 (đường video +
+geolocation). Gate B1–B3 (đo FOV/alt + verify DJI Virtual Port) giữ nguyên, deadline "khi
+Mini 2 về tay".
+**Còn mở:** ngày mua Mini 2 (cần về trước W9 field test); đo FOV/alt + verify virtual port
+khi nhận máy.

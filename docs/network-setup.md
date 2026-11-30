@@ -11,7 +11,7 @@ nhận vị trí đồng đội (node 2) qua **UDP 8888** — tất cả trên 1
 AirPlayReceiver cũ đã gỡ; UxPlay KHÔNG có bản `.exe` tải sẵn, phải compile).
 
 ```
-Drone (Mini 2 SE) ──OcuSync 5.8GHz──► iPhone (DJI Fly)      [sau này, W9]
+Drone (Mini 2) ──OcuSync 5.8GHz──► iPhone (DJI Fly)      [sau này, W9]
 iPhone ──AirPlay (WiFi)──► laptop: window UxPlay → capture (mss) → HUD
 iPhone (iSH) ──UDP 8888──► laptop: TelemetryFeed (chấm xanh trên minimap)
 ```

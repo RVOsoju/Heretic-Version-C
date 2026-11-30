@@ -13,7 +13,7 @@ dependencies: [phase-01]
 
 W5–W6: **re-scope 18/11 (user chốt) — bỏ bench WireGuard 2 node** (không có SIM 4G,
 demo nằm trong vùng phủ 1 AP; kiến trúc trong suốt transport — thêm WG sau chỉ là
-1 config). **Đường video đã chốt**: Mini 2 SE không có link trực tiếp laptop
+1 config). **Đường video đã chốt**: Mini 2 không có link trực tiếp laptop
 (không RTSP, không SDK) — drone → iPhone (DJI Fly) → **AirPlay** → laptop
 (chốt 23/10; **sửa 19/11: phone là iOS → AirPlay, không scrcp** — scrcp/adb
 chỉ chạy Android).
@@ -27,7 +27,7 @@ theo title) + hiệu chỉnh YOLO cho 360P (nửa AC8).
 **Quyết định 19/11: WiFi-only** (loại USB/Bluetooth/scrcp — iOS) → mạng riêng giờ là
 **critical path** (mang video + telemetry) → bench W5 = bench chất lượng mạng
 (fps ổn định, packet loss, latency, tải đồng thời 2 dòng).
-**Vị trí GPS drone không trích được** (không có SDK Mini 2 SE) → chấm UAV trên
+**Vị trí GPS drone không trích được** (không có SDK Mini 2) → chấm UAV trên
 minimap = mô phỏng qua UDP 8888 (limitation ghi trong báo cáo). `TelemetryFeed`
 interface (UDP 8888, JSON `{id,lat,lon,t}`) **không đổi 1 dòng**.
 
@@ -62,7 +62,7 @@ AirPlay + drill → số liệu → AC5; W6d3 tune 360P + đo ≥15fps + cảnh 
 ## Architecture
 
 ```
-Drone (Mini 2 SE) ──OcuSync 5.8GHz──► iPhone (DJI Fly)
+Drone (Mini 2) ──OcuSync 5.8GHz──► iPhone (DJI Fly)
 iPhone ──AirPlay (qua hotspot WPA2)──► laptop:
                                             window UxPlay → capture (mss) ──► cv2 frame ──► HUD
 Node telemetry (iSH trên iPhone) ──UDP 8888 (cùng hotspot)──► laptop
