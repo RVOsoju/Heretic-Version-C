@@ -1,7 +1,7 @@
 # PDR — Heretic Version C: Target, Scope & Acceptance Criteria
 
 **Dự án:** HUD chiến thuật cho lính — YOLO + cảnh báo tiếng Việt (template + SLM Ollama optional) + HUD + telemetry UAV
-**Ngày:** 2026-10-07 · **Cập nhật:** 2026-11-30 (UAV demo chính đổi **Mini 2 SE → Mini 2** — Mini 2 SE hết hàng; cùng 249g/GPS/áp kế/gimbal/OcuSync 2.0, camera 4K thay 1080P — không đổi pipeline 360P) · 2026-10-26 (W2 xong → **M1 done**: object-height anchor — sim 30m sai 1.2–1.3%; flash HUD 3 khung @30fps (AC4); AC1 re-ID 0.0%/150 khung; AC2 vận tốc sai 1.2%; AC3 1 cảnh báo/ngưỡng — `test_tracking.py` 7/7 + telemetry 20/20) · **B9 (nguồn `soldier`) có 2 nguồn cụ thể do user tìm 26/10: Mendeley ~8k (bird's-eye, YOLO format) + Roboflow ~4.8k — verify W3d3 (license + spot-check label + tham số thu)** · 2026-10-23 (UAV demo: **i1 Pro** đã có (chim tập) + **DJI Mini 2** (demo chính — GPS + áp kế + gimbal 4K, user mua riêng); downlink = WiFi → app phone → scrcp; W7 tam giác phân GPS giữ nguyên) · 2026-10-19 (kênh câu chữ: **template là chính** (0ms, 0 VRAM) + **SLM optional** `--slm` — giải phóng ~2GB VRAM, không phụ thuộc Ollama) · 2026-10-16 (feedback giảng viên: **dataset góc UAV** + **UAV theo dõi mục tiêu** + **FOV indicator** + **khoảng cách target→lính = tam giác phân GPS** (W7) + **object-height anchor** (W2) — UAV bay vòng quanh lính, không bay trên đầu; 2026-10-15: không tài trợ, mạng riêng WiFi/4G+VPN, UAV được cấp 360P+ — **chưa rõ ngày về**, 8 class chốt: person/soldier + 5 xe thường + military_vehicle)
+**Ngày:** 2026-10-07 · **Cập nhật:** 2026-12-01 (YOLO re-scope **8→6 class**: bớt `boat`+`bus`, giữ `person`; so sánh YOLO26s/11s — plan `261130-1745-yolo-6class-rescope-comparison`) · 2026-11-30 (UAV demo chính đổi **Mini 2 SE → Mini 2** — Mini 2 SE hết hàng; cùng 249g/GPS/áp kế/gimbal/OcuSync 2.0, camera 4K thay 1080P — không đổi pipeline 360P) · 2026-10-26 (W2 xong → **M1 done**: object-height anchor — sim 30m sai 1.2–1.3%; flash HUD 3 khung @30fps (AC4); AC1 re-ID 0.0%/150 khung; AC2 vận tốc sai 1.2%; AC3 1 cảnh báo/ngưỡng — `test_tracking.py` 7/7 + telemetry 20/20) · **B9 (nguồn `soldier`) có 2 nguồn cụ thể do user tìm 26/10: Mendeley ~8k (bird's-eye, YOLO format) + Roboflow ~4.8k — verify W3d3 (license + spot-check label + tham số thu)** · 2026-10-23 (UAV demo: **i1 Pro** đã có (chim tập) + **DJI Mini 2** (demo chính — GPS + áp kế + gimbal 4K, user mua riêng); downlink = WiFi → app phone → scrcp; W7 tam giác phân GPS giữ nguyên) · 2026-10-19 (kênh câu chữ: **template là chính** (0ms, 0 VRAM) + **SLM optional** `--slm` — giải phóng ~2GB VRAM, không phụ thuộc Ollama) · 2026-10-16 (feedback giảng viên: **dataset góc UAV** + **UAV theo dõi mục tiêu** + **FOV indicator** + **khoảng cách target→lính = tam giác phân GPS** (W7) + **object-height anchor** (W2) — UAV bay vòng quanh lính, không bay trên đầu; 2026-10-15: không tài trợ, mạng riêng WiFi/4G+VPN, UAV được cấp 360P+ — **chưa rõ ngày về**, 8 class chốt: person/soldier + 5 xe thường + military_vehicle)
 **Runtime target:** Asus TUF F15 FX507 — RTX 3050 (4GB VRAM), i7-12700H, 16GB DDR4, **Windows 11**
 **Kịch bản:** 1 lính + 1 UAV. Phi sát thương — chỉ phát hiện + cảnh báo, không vũ khí tự động.
 
@@ -33,7 +33,7 @@ iPhone là iOS → AirPlay, không scrcp).
 
 | Cột mốc | Nội dung | Trạng thái |
 |---------|----------|------------|
-| **Core (cam kết)** | **Phase 5** — tracking + mạng riêng + YOLO 8 class (MVRSD) + UAV patrol/FOV + demo UAV được cấp 360P+ | = done của dự án |
+| **Core (cam kết)** | **Phase 5** — tracking + mạng riêng + YOLO 6 class (MVRSD) + UAV patrol/FOV + demo UAV được cấp 360P+ | = done của dự án |
 | **Blocked (chờ phần cứng)** | Haptic rung (chưa có module) · Phase 6: thermal Lepton + mesh đa lính + node độc lập | chỉ khi có phần cứng/tài trợ |
 
 "Đảm bảo hoàn thành target" được enforce bằng **acceptance criteria §5** —
@@ -48,18 +48,17 @@ chưa chạy được đủ AC1–AC11 (AC4 = chế độ fallback hình ảnh c
 | S2 | **Kênh cảnh báo im lặng** | **Hiện tại: HUD flash + SLM (chưa có module rung).** Haptic (Arduino + motor) giữ làm mục blocked — bật lại khi có phần cứng, AC4 fallback = flash hình <100ms | AC4 |
 | S3 | **Mạng riêng WiFi + link loss** | **Thay LoRa** (quyết định 2026-10-15). **Re-scope 18/11: bỏ WireGuard** (không có SIM 4G, demo trong vùng phủ AP) — hotspot WPA2 riêng + UDP 8888; **interface `TelemetryFeed` không đổi**; link đứt → chế độ cục bộ TTL 5s (đã có `STALE_AFTER_S`); **video pipe AirPlay qua WiFi**: drone → iPhone (DJI Fly) → AirPlay qua hotspot → UxPlay trên laptop (Mini 2 không có link trực tiếp laptop; iPhone là iOS → không scrcp); OcuSync ép 5.8GHz để tách khỏi hotspot 2.4GHz | AC5 |
 | S4 | **UAV tuần tra + FOV + theo dõi** | Flycam bay theo lộ trình quanh vị trí người được bảo vệ (MAVLink qua DJI Virtual Port của Mini 2 nếu verify OK, nếu không = bay tay theo route gợi ý); laptop vẽ **vùng phủ camera** (cone) lên minimap; **chế độ follow: UAV bay theo vị trí mục tiêu** (sim: theo track; real: MAVLink GOTO / HUD chỉ hướng cho phi công); **indicator target trong/ngoài tầm nhìn UAV**; mode sim khi chưa bay thật | AC6 |
-| S5 | **YOLO 8 class (góc UAV)** | 8 class (chốt 2026-10-15): `person, soldier, car, motorcycle, truck, bus, boat, military_vehicle` — **gộp tất cả xe quân sự thành 1 class** (không phân tank/IFV/pháo), **loại máy bay**, **phân biệt người thường/lính**. Dataset **đặc thù UAV** (yêu cầu giảng viên 2026-10-16): MVRSD (góc drone/satellite, gộp label) + **VisDrone** (ảnh drone: person + 4 xe) + footage UAV thật tự quay (khi UAV về — gold standard, đồng thời là nguồn `soldier` B9); **tham số thu (độ cao, tốc độ, FOV) ghi vào báo cáo**; server multi-GPU; **pin version ultralytics server=laptop** | AC7 |
+| S5 | **YOLO 6 class (góc UAV)** | 6 class (re-scope 2026-12-01 từ 8c — bớt `bus`+`boat`, **giữ `person`**): `person, soldier, car, motorcycle, truck, military_vehicle` — **gộp tất cả xe quân sự thành 1 class** (không phân tank/IFV/pháo), **loại máy bay**, **phân biệt người thường/lính**. Dataset **đặc thù UAV** (yêu cầu giảng viên 2026-10-16): MVRSD (góc drone/satellite, gộp label) + **VisDrone** (ảnh drone: person + 3 xe) + footage UAV thật tự quay (khi UAV về — gold standard, đồng thời là nguồn `soldier` B9); **tham số thu (độ cao, tốc độ, FOV) ghi vào báo cáo**; server multi-GPU; **pin version ultralytics server=laptop** | AC7 |
 | S6 | **Demo UAV (i1 Pro / Mini 2, 360P+)** | Video source abstraction (webcam / RTSP / UVC / file / **mirror window — AirPlay iPhone**); hiệu chỉnh YOLO cho input 360P; chạy demo end-to-end bằng UAV thật | AC8 |
 | S7 | **Kênh câu chữ (template + SLM optional)** | template f-string = **chính** (0ms, 0 VRAM, luôn hoạt động); SLM qwen2.5:3b Ollama = optional qua `--slm` (cảnh báo tiếng Việt ≤12 từ, advisory chỉ cho C2) — **không** vào vòng lặp thời gian thực | AC10 |
 
-**Dataset 8 class — trả lời "bao nhiêu đối tượng, cụ thể gì" (yêu cầu giảng viên 2026-10-16):**
+**Dataset 6 class — trả lời "bao nhiêu đối tượng, cụ thể gì" (yêu cầu giảng viên 2026-10-16):**
 
 | Class | Nguồn chính | Góc quay | Ghi chú |
 |-------|------------|----------|---------|
 | `military_vehicle` | MVRSD (~3000 ảnh, gộp mọi label xe QS) | Drone/satellite | Verify độ cao thu từ dataset card (W3) |
-| `person, car, motorcycle, truck, bus` | **VisDrone** (drone) + COCO subset (chống regression) | Drone (VisDrone) | Đáp ứng "dataset thu từ UAV" |
-| `soldier` | **B9: dataset mở góc UAV — Mendeley ~8k (bird's-eye, YOLO format) + Roboflow ~4.8k** (user tìm 26/10); footage UAV thật tự quay (i1 Pro) = bonus domain-adapt | Drone/bird's-eye | **Verify W3d3** (license + spot-check 50–100 label + tham số thu: độ cao/FOV/resolution); mapping Soldier→soldier, Tank→military_vehicle, People→person, Drone→loại; không có → escalate (7 class) |
-| `boat` | COCO (giữ, ít fine-tune) | Đường phố | Ít gặp ở kịch bản UAV |
+| `person, car, motorcycle, truck` | **VisDrone** (drone) | Drone (VisDrone) | Đáp ứng "dataset thu từ UAV" |
+| `soldier` | **B9: dataset mở góc UAV — Mendeley ~8k (bird's-eye, YOLO format) + Roboflow ~4.8k** (user tìm 26/10); footage UAV thật tự quay (i1 Pro) = bonus domain-adapt | Drone/bird's-eye | **Verify W3d3** (license + spot-check 50–100 label + tham số thu: độ cao/FOV/resolution); mapping Soldier→soldier, Tank→military_vehicle, People→person, Drone→loại; không có → escalate (5 class) |
 
 **Tham số thu UAV** (ghi trong báo cáo đồ án): độ cao 30–50m, tốc độ 3–5 m/s, camera hướng
 xuống/tilt trước, target cách 10–50m ≈ 20–60 px.
@@ -86,7 +85,7 @@ xuống/tilt trước, target cách 10–50m ≈ 20–60 px.
 | AC4 | Cảnh báo im lặng | **Fallback:** gater trigger → HUD flash; (haptic khi có phần cứng: decide→rung <200ms) | Flash <100ms, **không phát âm** |
 | AC5 | Mạng riêng + link loss | Bench 2 node qua hotspot riêng + UDP 8888: HUD nhận position 1Hz; cắt link mô phỏng đứt | Bench: sai <1m so sim; đứt link → local mode sau ≤5s, không crash |
 | AC6 | UAV patrol + FOV + follow | `--sim` với lộ trình waypoints + mục tiêu di động (bay thật ở M4) | Cone FOV đúng hướng; **UAV sim bay theo vị trí mục tiêu (follow mode)**; indicator trong/ngoài tầm nhìn đúng |
-| AC7 | YOLO 8 class (góc UAV) | `yolo val` trên val (MVRSD + VisDrone + soldier) + 1 clip demo có lính + xe quân sự | mAP50 ≥ 0,75; soldier + military_vehicle được box + SLM cảnh báo; **mAP 6 class COCO không giảm >5%**; weight chạy trên 3050 (cùng version ultralytics); **tham số thu (độ cao/tốc độ/FOV) ghi trong báo cáo** |
+| AC7 | YOLO 6 class (góc UAV) | `yolo val` trên val (MVRSD + VisDrone + soldier) + 1 clip demo có lính + xe quân sự | mAP50 ≥ 0,75; soldier + military_vehicle được box + SLM cảnh báo; **mAP COCO không giảm >5%**; weight chạy trên 3050 (cùng version ultralytics); **tham số thu (độ cao/tốc độ/FOV) ghi trong báo cáo** |
 | AC8 | UAV demo live | Video 360P+ từ UAV (i1 Pro / Mini 2) → HUD | ≥15fps; người trong khung → cảnh báo <2s |
 | AC9 | VRAM 4GB | `nvidia-smi -l 1` 30s đầu chạy full; cố tình OOM | <3,8GB ổn định; `--cpu` khởi động lại bình thường |
 | AC10 | Câu cảnh báo | Log `--sim` | template: 0ms, luôn hoạt động (không phụ thuộc Ollama); SLM optional: <1,5s/call (warm), câu ≤12 từ, tiếng Việt |
@@ -137,10 +136,10 @@ xuống/tilt trước, target cách 10–50m ≈ 20–60 px.
 | **FOV/alt thực + DJI Virtual Port của Mini 2 chưa verify** (input tam giác phân GPS + tuần tra) — *downlink đã rõ 23/10: WiFi → app phone → mirror (sửa 19/11: **AirPlay** — iPhone là iOS)* | i1 Pro bay thử ngay (chim tập + test AirPlay); Mini 2: verify khi về tay (trước W9); W1–W6 build sim-first |
 | Chất lượng detection trên 360P (người 20m chỉ ~40–60 px) | Chạy model hiện tại trên frame 360P mẫu ở tuần 1; hiệu chỉnh input size/NMS ở M3 |
 | MVRSD tải qua Baidu — server có thể không truy cập | Verify tuần 3; fallback: AMAD/InvictusRex (GitHub release) |
-| Fine-tune 8 class degrade 6 class COCO cũ | Fine-tune trộn MVRSD + COCO; AC7 yêu cầu mAP COCO không giảm >5% |
+| Fine-tune 6 class degrade detection COCO cũ | Fine-tune trên heretic-6c; AC7 yêu cầu mAP COCO không giảm >5% |
 | AirPlay-over-WiFi là **critical path** (video + telemetry cùng mạng); hotspot Windows chỉ 2.4GHz + hay drop client khi mang tải | W5d5 bench chất lượng mạng (fps ổn định, packet loss, tải đồng thời); ép OcuSync 5.8GHz tách băng tần; fallback: router có sẵn làm AP 5GHz / replay video 360P qua file (PDR §7) |
 | UAV không hỗ trợ MAVLink/GCS | S4 fallback: bay tay theo route gợi ý trên map + FOV + HUD chỉ hướng cho follow — vẫn đạt AC6 (sim + bay thật) |
-| VisDrone license / tham số thu chưa verify | Verify license + độ cao thu ở W3; fallback: MVRSD + COCO + footage tự quay (ghi trade-off trong báo cáo) |
+| VisDrone license / tham số thu chưa verify | Verify license + độ cao thu ở W3; fallback: MVRSD + footage tự quay (ghi trade-off trong báo cáo) |
 | **alt/FOV của UAV được cấp chưa biết** (input tam giác phân GPS) | B1: đo khi UAV về (bay 30m, marker 10m, đếm pixel) + verify alt; sim nominal h=30m, FOV 60° tới đó; re-verify trước W9 |
 | Object-height anchor: người ngồi/đằng người (box ngắn) → over-estimate | `box_h < 8px` → fallback scale 0.05; bảng kích thước theo class; W7 GPS là model chính, anchor là cầu nối + fallback |
 

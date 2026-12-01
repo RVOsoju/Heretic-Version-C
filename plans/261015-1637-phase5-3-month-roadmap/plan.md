@@ -99,7 +99,7 @@ dữ liệu cũ >5s tự vô hiệu — cơ chế `STALE_AFTER_S` đã có ở `
 | AC4 | Cảnh báo im lặng (fallback) | gater trigger → HUD flash | Flash <100ms, không phát âm |
 | AC5 | Mạng riêng + link loss | `test_link_loss.py`: 2 node qua hotspot + UDP 8888 | HUD nhận position 1Hz, sai <1m so sim; đứt link → local ≤5s, không crash |
 | AC6 | UAV patrol + FOV + follow | `--sim` lộ trình waypoints + target di động (bay thật ở W8) | Cone FOV đúng hướng; **UAV sim bay theo vị trí target**; badge trong/ngoài tầm nhìn đúng |
-| AC7 | YOLO 8 class (góc UAV) | `yolo val` val MVRSD+VisDrone + 1 clip có lính + xe quân sự | mAP50 ≥0.75; `soldier` + `military_vehicle` được box + SLM cảnh báo; mAP 6 COCO giảm ≤5 điểm; weight chạy trên 3050 (pin version ultralytics server=laptop); **tham số thu (độ cao/tốc độ/FOV) ghi báo cáo** |
+| AC7 | YOLO 6 class (góc UAV) | `yolo val` val MVRSD+VisDrone + 1 clip có lính + xe quân sự | mAP50 ≥0.75; `soldier` + `military_vehicle` được box + SLM cảnh báo; mAP COCO giảm ≤5 điểm; weight chạy trên 3050 (pin version ultralytics server=laptop); **tham số thu (độ cao/tốc độ/FOV) ghi báo cáo** |
 | AC8 | UAV được cấp live | Video 360P+ → HUD | ≥15fps; người trong khung → cảnh báo <2s |
 | AC9 | VRAM 4GB | `nvidia-smi -l 1` 30s đầu chạy full; cố tình OOM | <3.8GB ổn định; `--cpu` khởi động lại bình thường |
 | AC10 | SLM | Log `--sim` | <1.5s/call (warm); câu ≤12 từ, tiếng Việt |
@@ -110,7 +110,7 @@ dữ liệu cũ >5s tự vô hiệu — cơ chế `STALE_AFTER_S` đã có ở `
 | Phase | Name | Status |
 |-------|------|--------|
 | 1 | [Tracking and gater track_id](./phase-01-tracking-and-gater-track-id.md) | **Done** (W1 ✓ 19/10, W2 ✓ 26/10 — AC1–AC4 + anchor; còn item UAV về tay trước W9 = B1–B3) |
-| 2 | [YOLO 8-class fine-tune MVRSD](./phase-02-yolo-8-class-fine-tune-mvrsd.md) | **Done** (W4 ✓ sớm 30/10–04/11 — 26s-rebal mAP50 0.6314, mission class soldier 0.895 / mil_vehicle 0.957; gate 0.75 miss đã chấp nhận có lý do) |
+| 2 | [YOLO 8-class fine-tune MVRSD](./phase-02-yolo-8-class-fine-tune-mvrsd.md) | **Done** (W4 ✓ sớm 30/10–04/11 — 26s-rebal mAP50 0.6314, mission class soldier 0.895 / mil_vehicle 0.957; gate 0.75 miss đã chấp nhận có lý do) → **6c re-scope (S14, plan 261130-1745)** |
 | 3 | [Mạng riêng + link loss + video AirPlay + camera 360P](./phase-03-private-network-vpn-and-360p-camera.md) | Pending |
 | 4 | [FOV patrol and integration](./phase-04-fov-patrol-and-integration.md) | Pending |
 | 5 | [Field test demo and docs](./phase-05-field-test-demo-and-docs.md) | Pending |
@@ -416,3 +416,22 @@ geolocation). Gate B1–B3 (đo FOV/alt + verify DJI Virtual Port) giữ nguyên
 Mini 2 về tay".
 **Còn mở:** ngày mua Mini 2 (cần về trước W9 field test); đo FOV/alt + verify virtual port
 khi nhận máy.
+
+### Session 14 — 2026-12-01 (YOLO re-scope 8→6 class + so sánh YOLO26s/11s)
+
+**Bối cảnh:** Feedback giảng viên (checkpoint 25/11): (1) so sánh model hiện tại với
+YOLOv10/v11, (2) giảm class không cần thiết (boat, bus), (3) thu thập thêm data tăng mAP
+nếu cần.
+**Decision (user chốt 30/11–01/12):** 8→**6 class** (bớt `boat`+`bus`, **giữ `person`** —
+load-bearing cho "không báo dân thường"). So sánh = **YOLO26s vs YOLO11s** (cùng framework
+ultralytics 8.4.162 → fair, apples-to-apples; `yolo10s.pt` không có trên `ultralytics/assets`
+v8.4.0, chỉ `yolov10b.pt` → **loại v10** — pipeline THU riêng, so không cùng thang). Plan
+mới: `plans/261130-1745-yolo-6class-rescope-comparison/` (3 phase: P1 re-scope dataset+code+
+docs → P2 re-train 6c + so sánh → P3 data top-up truck/motorcycle, optional). Model **6c** =
+model cho **W9 field test** (phải xong trước 14/12).
+**Impact:** plan mới (4 file, P1 pending — bắt đầu cook) · deliverable W4 8c→6c (W4 ✓ 8c vẫn
+valid; 6c là follow-up re-scope, không làm lại W4) · GPU: cần **2** cho 2 train song song
+(server 4× RTX 5000 Ada; 01/12 cả 4 GPU trống, chỉ `tritonserver` resident ~632MiB/GPU).
+**Còn mở:** P1 re-scope 8→6 (bắt đầu cook) · P2 2 train (yolo26s-6c + yolo11s-6c, 100ep) +
+bảng so (mAP50+FPS+params) · P3 data top-up (optional, không block W9) · kỳ vọng mAP 6c
+~0.66 (bớt class ≠ 0.75 — 0.75 phải nhờ data P3).

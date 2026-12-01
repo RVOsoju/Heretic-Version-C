@@ -5,7 +5,7 @@
 giảng viên: dataset góc UAV + UAV theo dõi mục tiêu + FOV indicator + **khoảng cách target→lính
 = tam giác phân GPS** — UAV bay vòng quanh lính, không bay trên đầu — mục §3) · 2026-10-15
 (quyết định: không tài trợ → dùng thiết bị có sẵn; LoRa → mạng riêng WiFi/4G + WireGuard;
-haptic blocked → flash HUD; 8 class chốt mới; plan 12 tuần)
+haptic blocked → flash HUD; 6 class (re-scope 12/2026); plan 12 tuần)
 **Thời lượng dự kiến:** 10–15 phút
 **Tài liệu chi tiết đi kèm:** `project-overview-pdr.md` (scope + tiêu chuẩn nghiệm thu) ·
 `plans/261015-1637-phase5-3-month-roadmap/plan.md` (plan 12 tuần, register điểm mù B1–B9)
@@ -15,7 +15,7 @@ haptic blocked → flash HUD; 8 class chốt mới; plan 12 tuần)
 ## 1. Dự án trong 1 đoạn
 
 Heretic C là **hệ thống HUD chiến thuật phi sát thương** cho lính: nhận video trinh sát
-từ UAV (360P+) → phát hiện + theo dõi mục tiêu (YOLO 8 class) → phân biệt địch/đồng đội
+từ UAV (360P+) → phát hiện + theo dõi mục tiêu (YOLO 6 class) → phân biệt địch/đồng đội
 qua GPS → cảnh báo qua 3 kênh: **hình** (bounding box + minimap), **im lặng**
 (FLASH HUD <100ms — OPSEC, không lộ vị trí; haptic rung khi có phần cứng),
 và **câu chữ** (template 0ms là chính; SLM tiếng Việt optional qua `--slm` — cho màn chỉ huy). Chạy thời gian thực trên laptop cá nhân
@@ -30,7 +30,7 @@ UAV bay quanh vị trí người được bảo vệ và **bay theo mục tiêu 
 - **Definition of done = Phase 5 (12 tuần):** tracking (track ID ổn định, tốc độ tiếp cận,
   cảnh báo target gần nhất) + cảnh báo im lặng (flash) + mạng riêng VPN + UAV tuần tra có
   vùng phủ + **follow target + FOV indicator** +
-  YOLO 8 class chốt 2026-10-15: `person, soldier, car, motorcycle, truck, bus, boat,
+  YOLO 6 class (re-scope 2026-12-01 từ 8c): `person, soldier, car, motorcycle, truck,
   military_vehicle` — gộp mọi xe quân sự thành 1 class, loại máy bay, phân biệt
   người thường/lính (fine-tune MVRSD + VisDrone — góc UAV — trên server 4× GPU,
   pin version cho laptop).
@@ -43,8 +43,8 @@ UAV bay quanh vị trí người được bảo vệ và **bay theo mục tiêu 
 
 ## 3. Trả lời feedback giảng viên (2026-10-16)
 
-**Hỏi: dataset bao nhiêu đối tượng, cụ thể gì?** — **8 class**: `person` (dân thường),
-`soldier` (kẻ địch), `car, motorcycle, truck, bus, boat` (xe thường),
+**Hỏi: dataset bao nhiêu đối tượng, cụ thể gì?** — **6 class** (re-scope 12/2026): `person` (dân thường),
+`soldier` (kẻ địch), `car, motorcycle, truck` (xe thường),
 `military_vehicle` (gộp mọi xe quân sự).
 
 **Hỏi: dataset phải thu từ UAV — độ cao, tốc độ thế nào?**
@@ -52,7 +52,7 @@ UAV bay quanh vị trí người được bảo vệ và **bay theo mục tiêu 
 | Class | Nguồn | Góc quay |
 |-------|------|----------|
 | `military_vehicle` | MVRSD ~3000 ảnh | Drone/satellite (độ cao thu ghi trong báo cáo) |
-| `person, car, motorcycle, truck, bus` | **VisDrone** (dataset drone) + COCO subset | Drone |
+| `person, car, motorcycle, truck` | **VisDrone** (dataset drone) | Drone |
 | `soldier` | **Mendeley ~8k (bird's-eye, YOLO format) + Roboflow ~4.8k** (user tìm 26/10) + footage i1 Pro (bonus) | **Drone/bird's-eye** |
 
 Tham số thu (ghi trong báo cáo đồ án): **độ cao 30–50m, tốc độ 3–5 m/s, camera hướng
@@ -125,7 +125,7 @@ không cần hạ tầng riêng.
 | Mốc | Tuần | Nội dung |
 |-----|------|----------|
 | M1 | W1–W2 | Tracking ByteTrack + gater theo track_id (AC1–AC3) |
-| M2 | W3–W4 | Fine-tune YOLO 8 class MVRSD, multi-GPU, pin version (AC7) — song song M1 |
+| M2 | W3–W4 | Fine-tune YOLO 6 class MVRSD, multi-GPU, pin version (AC7) — song song M1 |
 | M3 | W5–W6 | Mạng riêng WiFi/4G + WireGuard (bench 2 node) + camera 360P (AC5, nửa AC8) |
 | M4 | W7–W8 | Cone FOV + **follow target** + FOV indicator + **tam giác phân GPS** (khoảng cách ±10–15%) + tuần tra + tích hợp full 3 chế độ degradation (AC6, AC8) |
 | M5 | W9–W12 | Field test + stress + demo E2E 10 phút + tài liệu (AC9–AC11, W12 buffer) |
@@ -145,13 +145,13 @@ truy cập Baidu (B5 → W3d1); 360P chất lượng (B6 → W1 bước 1, retes
 | Chất lượng detection trên 360P (người 20m chỉ ~40–60 px) | W1: test model hiện tại trên 360P tổng hợp; tune imgsz/NMS ở W6 |
 | MVRSD tải qua Baidu — server có thể không truy cập | Verify W3d1; fallback: AMAD/InvictusRex (GitHub release) |
 | Không có nguồn ảnh class `soldier` (B9) | Research W3d3; fallback: tự ghi footage thao trường; nếu không → escalate (giữ 7 class) |
-| Fine-tune 8 class degrade 6 class COCO cũ | Trộn MVRSD + COCO trong 1 train; AC7: mAP COCO giảm ≤5 điểm |
+| Fine-tune 6 class degrade detection COCO cũ | Fine-tune trên heretic-6c; AC7: mAP COCO giảm ≤5 điểm |
 
 ## 8. Câu hỏi cần ý kiến giảng viên
 
 1. Plan 12 tuần + register điểm mù B1–B9 (mỗi điểm mù có deadline) — đã đủ rõ để theo dõi
    tiến độ tuần này qua tuần khác chưa?
-2. 8 class chốt (`person, soldier` + 5 xe thường + `military_vehicle` gộp) với dataset góc UAV
+2. 6 class (re-scope 12/2026: `person, soldier` + 3 xe thường + `military_vehicle` gộp, bớt bus/boat) với dataset góc UAV
    (MVRSD drone + **VisDrone** + footage UAV tự quay, tham số thu độ cao 30–50m / 3–5 m/s
    ghi trong báo cáo) — chấp nhận, hay cần tách lại class xe quân sự / thêm nguồn dataset?
 3. Mini 2 (UAV demo) chưa có — nếu về sau W8, demo W11 chạy bằng **replay video 360P**

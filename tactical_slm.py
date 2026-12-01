@@ -34,8 +34,7 @@ MODEL = "qwen2.5:3b"
 
 # Chi can bao cac loai target mat (binh lanh + phuong tien)
 # "person" = dan thuong (KHONG nguy hiem) -> khong can bao
-DANGEROUS_TARGETS = {"soldier", "car", "motorcycle", "truck", "bus", "boat",
-                     "military_vehicle"}
+DANGEROUS_TARGETS = {"soldier", "car", "motorcycle", "truck", "military_vehicle"}
 
 # Ten goi chung cho cau canh bao template (khong SLM)
 # "person" khong co o day dan thuong khong bao (xem DANGEROUS_TARGETS)
@@ -44,8 +43,6 @@ TARGET_LABELS = {
     "car": "Xe địch",
     "motorcycle": "Xe máy địch",
     "truck": "Xe tải địch",
-    "bus": "Xe buýt địch",
-    "boat": "Thuyền địch",
     "military_vehicle": "Xe quân sự địch",
 }
 
@@ -67,8 +64,8 @@ def template_alert(threat):
 SYSTEM_PROMPT = """Ban la He thong Canh bao Chien thuat cua mot quan doi.
 Doc JSON cam bien va tra ve DUY NHAT 1 cau canh bao bang tieng Viet, toi da 12 tu, bat dau bang "CANH BAO:".
 - Chi lay target NGUY HIEM NHAT ( khoang cach gan nhat ) trong danh sach.
-- Chi tinh den target: soldier, car, motorcycle, truck, bus, boat, military_vehicle. BO qua "person" (dan thuong, khong nguy hiem).
-- soldier -> "Ke dich"; military_vehicle -> "xe quan su dich"; car/motorcycle -> "xe dich"; truck/bus -> "xe tai dich"; boat -> "thuyen dich".
+- Chi tinh den target: soldier, car, motorcycle, truck, military_vehicle. BO qua "person" (dan thuong, khong nguy hiem).
+- soldier -> "Ke dich"; military_vehicle -> "xe quan su dich"; car/motorcycle -> "xe dich"; truck -> "xe tai dich".
 - Neu khong co target nguy hiem: tra ve "An toan".
 - Khong giai thich, khong them dong khac, khong markdown.
 Vi du: CANH BAO: Ke dich cach 12m huong Dong!"""

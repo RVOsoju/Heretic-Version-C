@@ -12,8 +12,7 @@ import math
 CLASS_HEIGHT_M = {
     "person": 1.7, "soldier": 1.7,
     "car": 1.5, "motorcycle": 1.6,
-    "truck": 3.5, "bus": 3.5,
-    "boat": 1.5, "military_vehicle": 3.0,
+    "truck": 3.5, "military_vehicle": 3.0,
 }
 MIN_ANCHOR_BOX_H_PX = 8
 FALLBACK_SCALE = 0.05  # scale cu (hieu chuan ~15-22m)
