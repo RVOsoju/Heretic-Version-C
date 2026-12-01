@@ -24,7 +24,7 @@ Chạy **song song server**, không block W7–W8 (laptop: FOV/follow/integratio
 ## Phases
 | # | Phase | Status |
 |---|-------|--------|
-| 1 | [Re-scope 8→6: dataset + code + docs](./phase-01-rescope-6class-dataset-code-docs.md) | **Done** (01/12) |
+| 1 | [Re-scope 8→6: dataset + code + docs](./phase-01-rescope-6class-dataset-code-docs.md) | **Done** (01/12, +k2 combat + rebalance + quality filter → 31,663 ảnh) |
 | 2 | [Re-train + validate 6c + so sánh YOLO26/11](./phase-02-retrain-validate-and-yolo-comparison.md) | pending |
 | 3 | [Top-up data truck+motorcycle (optional)](./phase-03-data-topup-truck-motorcycle.md) | pending |
 
@@ -47,4 +47,4 @@ Chạy **song song server**, không block W7–W8 (laptop: FOV/follow/integratio
 
 ## Chưa rõ
 - Size so sánh: chốt `s` (26s/11s) — fair + fit 4GB. Muốn thêm `n`/`m` → mở rộng P2.
-- Nguồn data P3 (VisDrone đã có / Roboflow / COCO) — quyết khi vào P3.
+- **Phase B data (quyết 01/12):** train as-is trước trên set 31,663 ảnh; top-up truck/moto (P3) chỉ nếu P2 per-class mAP thật sự yếu. Không pull data aerial trung bình (VisDrone đã maxed, Roboflow `aerial-night` domain đêm không khớp kịch bản ban ngày).

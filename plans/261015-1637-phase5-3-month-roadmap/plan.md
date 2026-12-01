@@ -429,9 +429,11 @@ v8.4.0, chỉ `yolov10b.pt` → **loại v10** — pipeline THU riêng, so khôn
 mới: `plans/261130-1745-yolo-6class-rescope-comparison/` (3 phase: P1 re-scope dataset+code+
 docs → P2 re-train 6c + so sánh → P3 data top-up truck/motorcycle, optional). Model **6c** =
 model cho **W9 field test** (phải xong trước 14/12).
-**Impact:** plan mới (4 file, P1 pending — bắt đầu cook) · deliverable W4 8c→6c (W4 ✓ 8c vẫn
+**Impact:** plan mới (4 file, **P1 Done 01/12** — re-scope + **re-filter**: thêm K2 combat
+1,467 ảnh thật, rebalance car 0.3→0.15 + person full, quality filter sub-pixel/OOR/polygon→bbox
+→ `heretic-6c` 31,663 ảnh / 291,962 box / 0 malformed) · deliverable W4 8c→6c (W4 ✓ 8c vẫn
 valid; 6c là follow-up re-scope, không làm lại W4) · GPU: cần **2** cho 2 train song song
 (server 4× RTX 5000 Ada; 01/12 cả 4 GPU trống, chỉ `tritonserver` resident ~632MiB/GPU).
-**Còn mở:** P1 re-scope 8→6 (bắt đầu cook) · P2 2 train (yolo26s-6c + yolo11s-6c, 100ep) +
-bảng so (mAP50+FPS+params) · P3 data top-up (optional, không block W9) · kỳ vọng mAP 6c
-~0.66 (bớt class ≠ 0.75 — 0.75 phải nhờ data P3).
+**Còn mở:** **P2** 2 train (yolo26s-6c + yolo11s-6c, 100ep) + bảng so (mAP50+FPS+params) —
+**chờ GPU cấp phép** (user đang đi xin) · P3 data top-up truck/moto (optional; quyết 01/12:
+train as-is trước, top-up chỉ nếu P2 per-class mAP thật sự yếu) · kỳ vọng mAP 6c ~0.66.

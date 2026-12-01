@@ -15,6 +15,11 @@ sánh fair — cả 2 cùng framework ultralytics 8.4.162 → apples-to-apples (
 train/val/track + ByteTrack). Validate mAP50 + đo FPS laptop. Sản phẩm: 1 model 6c +
 bảng so sánh **2 model**.
 
+**Dataset `heretic-6c` (sẵn sàng 01/12):** 4 nguồn (VisDrone, MVRSD, Mendeley, **K2 combat**
+thật), 31,663 ảnh, 291,962 box, 0 malformed. Đã rebalance (car 0.3→0.15, person ngừng downsample
+→ share class yếu 56%→65%) + quality filter (bỏ sub-pixel <2.5px, out-of-bounds, polygon→bbox).
+Top-up truck/moto (P3) chỉ làm nếu P2 per-class mAP thật sự yếu (quyết 01/12: train as-is trước).
+
 ## Requirements
 - **Functional:** 2 weight 6c (`yolo26s`+`yolo11s`); bảng so mAP50 (total + per-class) + **FPS laptop 3050** + params/FLOPs.
 - **Non-functional:** cùng 100ep + config cho 2 model (fair); server multi-GPU; không block W7–W8 (laptop).

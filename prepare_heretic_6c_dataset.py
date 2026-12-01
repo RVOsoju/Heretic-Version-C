@@ -1,9 +1,10 @@
-"""Build the merged 6-class YOLO dataset (heretic-6c) from 3 pre-labeled sources.
+"""Build the merged 6-class YOLO dataset (heretic-6c) from 4 pre-labeled sources.
 
 Sources (all YOLO .txt labels):
   - MVRSD      dataset/mvrsl-military-vehicle/Filtered_MVD  -> military_vehicle (5 classes merged)
   - VisDrone   dataset/visdrone-vehicles-person             -> person, car, motorcycle, truck
   - Mendeley   dataset/mendeley-uav-military/dataset        -> soldier, military_vehicle, person
+  - K2 combat  dataset/k2-combat-labeling                   -> soldier, military_vehicle (real footage)
 
 bus + boat were dropped from the 8-class schema (re-scope 2026-12-01): VisDrone bus
 boxes and the COCO-boat source are excluded, so their label lines drop and affected
@@ -48,29 +49,58 @@ SOURCES = {
         # tank->military_vehicle (id 5), people->person, soldier->soldier; drone excluded
         "map": {0: 5, 2: 0, 3: 1},
     },
+    "k2": {
+        "base": ROOT / "dataset" / "k2-combat-labeling",
+        "splits": {"train": "train"},
+        # real combat footage: military_vehicle(0)->5, soldier(1)->1 (train split only)
+        "map": {0: 5, 1: 1},
+    },
 }
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
 
-# Box-level downsampling of the two dominant classes so the rare threat classes
-# (soldier/truck) get a bigger share of the gradient. car and person are the bulk
-# of all boxes. Keep-probability per target class id; applied to TRAIN ONLY so
-# val/test stay full-density for unbiased mAP. Seeded -> reproducible.
-DOWNSAMPLE = {2: 0.3, 0: 0.5}  # car->0.3, person->0.5
+# Box-level downsampling of the dominant class so weak/rare classes (soldier/truck/
+# motorcycle/person) get a bigger share of the gradient. car is the single largest
+# box count AND already a strong class (mAP ~0.75), so cut it hard. person is a WEAK
+# + load-bearing class (civilian distinction) -> NOT downsampled (was 0.5 in 8c, which
+# starved it). Keep-probability per target class id; applied to TRAIN ONLY so val/test
+# stay full-density for unbiased mAP. Seeded -> reproducible.
+DOWNSAMPLE = {2: 0.15}  # car->0.15; person (0) left at full density
+
+
+MIN_BOX_FRAC = 0.004  # ~2.5px @640px; drop sub-pixel boxes (annotation noise)
 
 
 def remap_label(text: str, cmap: dict, rng: random.Random, downsample: dict) -> str:
-    """Rewrite class ids; drop excluded/malformed lines; downsample dominant classes."""
+    """Rewrite class ids; bbox + polygon(->bbox); drop bad/sub-pixel/OOR lines; downsample."""
     kept = []
     for line in text.splitlines():
         parts = line.split()
         if len(parts) < 5:
             continue
         cls = int(parts[0])
-        if cls in cmap:
-            tid = cmap[cls]
-            if rng.random() < downsample.get(tid, 1.0):
-                kept.append(f"{tid} " + " ".join(parts[1:]))
+        if cls not in cmap:
+            continue
+        coords = parts[1:]
+        try:
+            if len(coords) == 4:  # bbox: cx cy w h
+                cx, cy, bw, bh = (float(x) for x in coords)
+            elif len(coords) >= 6 and len(coords) % 2 == 0:  # polygon: x1 y1 ... -> bbox
+                xs = [float(coords[i]) for i in range(0, len(coords), 2)]
+                ys = [float(coords[i]) for i in range(1, len(coords), 2)]
+                cx, cy = sum(xs) / len(xs), sum(ys) / len(ys)
+                bw, bh = max(xs) - min(xs), max(ys) - min(ys)
+            else:
+                continue  # malformed
+        except ValueError:
+            continue
+        if not (0.0 <= cx <= 1.0 and 0.0 <= cy <= 1.0):
+            continue  # out-of-bounds center
+        if bw < MIN_BOX_FRAC or bh < MIN_BOX_FRAC:
+            continue  # sub-pixel box = no signal
+        tid = cmap[cls]
+        if rng.random() < downsample.get(tid, 1.0):
+            kept.append(f"{tid} {cx:.6f} {cy:.6f} {bw:.6f} {bh:.6f}")
     return "\n".join(kept)
 
 
