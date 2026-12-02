@@ -38,7 +38,7 @@ không thermal. TelemetryFeed interface (UDP 8888, JSON `{id,lat,lon,t}`) giữ 
 | **W4 ✓** | 09/11–15/11 | **✓ DONE SỚM 30/10–04/11 (W4d1–d5):** fine-tune 8c: 26n-100ep mAP50 0.5557 (plateau, data-limited) → escalate **26s-rebal 100ep = 0.6314** (soldier **0.895**, mil_vehicle **0.957**); K2 combat clip thật: soldier 2,236 det + 3 tank box conf 0.73–0.81; SLM 8c (DANGEROUS_TARGETS −person) + `--model`; K2 domain finetune 11/10 (`k2-cp`). **Gate mAP50 ≥0.75 KHÔNG đạt (0.631) — chấp nhận có lý do** (data-limited, mission class đạt — report W4) | mission class đạt (soldier/mil_vehicle); **laptop FPS verify ✓ 18/11: 13–17fps @720p K2 (peak 21) trên 4GB** — AC8 (≥15@360P) dự kiến vượt, re-measure 360P ở W6; TensorRT engine = booster tùy chọn phía laptop · report `weekly-261104-w4-report.md` |
 | **W5** | 16/11–22/11 | **Re-scope 18/11 (user chốt — bỏ WireGuard, không có SIM 4G)**: hotspot WPA2 riêng + UDP 8888 + `udp_position_sender.py` + **link-loss drill** (≤5s local, không crash) + **test pipe AirPlay qua WiFi** (iPhone là iOS — scrcp Android-only, sửa 19/11 — phi công đứng xa; clip K2 trên iPhone, không cần UAV) — **mạng riêng = critical path** (quyết định 19/11: WiFi-only, loại USB/BT/scrcp) · **code server ✓ 19/11** (sender + test 7/7 + docs + W6 code) | `test_link_loss.py` PASS (AC5) ✓; AirPlay WiFi fps ổn định + UDP 8888 đồng thời không degrade (bench laptop 23/11) |
 | **W6** | 23/11–29/11 | Video source abstraction (`--source webcam/rtsp/uvc/file/window`); hiệu chỉnh YOLO cho 360P → **M3 done** — **code ✓ 19/11**: `tactical_video_source.py` (5 kinds) + `--source`/`--source-url` + `bench_window_capture.py` | ≥15fps @360P; người trong khung → cảnh báo <2s (nửa AC8) — đo laptop 23/11 (W6d3/d4) |
-| **W7** | 30/11–06/12 | **Badge target trong/ngoài tầm nhìn** (cone visual trên minimap đã BỎ theo user 11/16 — minimap hiện = radar heading-up + mũi tên N + `--heading`; FOV indicator giữ dạng text badge) + tuần tra + **chế độ follow target** (MAVLink qua DJI Virtual Port nếu verify OK, nếu không = route gợi ý tay + HUD chỉ hướng) + **tam giác phân GPS** (`tactical_geolocation.py`: pose UAV + pixel → lat/lon target; `alt` vào payload UDP; đo FOV → B1) | `--sim` lộ trình waypoint: **UAV bay theo vị trí mục tiêu**, **khoảng cách target→lính sai <15%** so ground truth (AC6 sim) |
+| **W7** | 30/11–06/12 | **Badge target trong/ngoài tầm nhìn** (cone visual trên minimap đã BỎ theo user 11/16 — minimap hiện = radar heading-up + mũi tên N + `--heading`; FOV indicator giữ dạng text badge) + **radar operator-centered: bỏ chấm UAV (DJI Fly đã hiện) + la bàn drone (Mini 2 HMC5883) correct bearing + blip địch/đồng đội (motion: track_id + EMA + afterglow 2–3s)** + tuần tra + **chế độ follow target** (MAVLink qua DJI Virtual Port nếu verify OK, nếu không = route gợi ý tay + HUD chỉ hướng) + **tam giác phân GPS** (`tactical_geolocation.py`: pose UAV + pixel → lat/lon target; `alt` vào payload UDP; đo FOV → B1) | `--sim` lộ trình waypoint: **UAV bay theo vị trí mục tiêu**, **khoảng cách target→lính sai <15%** so ground truth (AC6 sim) |
 | **W8** | 07/12–13/12 | Tích hợp full: telemetry qua mạng riêng, 4 chế độ degradation (full/position-only/local/**mất video → frame cuối + banner MẤT LIÊN KẾT**), link-loss test → **M4 done** | AC6 (bay thật nếu được, nếu không sim+bench); AC8: 10 phút live ổn định; cắt link → local ≤5s không crash |
 | **W9** | 14/12–20/12 | Field test 1 với UAV demo (Mini 2; i1 Pro nếu chưa kịp) — 5 kịch bản, ghi log + video | Log: 5/5 kịch bản chạy, issue list đã triage (critical/minor) |
 | **W10** | 21/12–27/12 | Stress: VRAM 4GB, link loss, latency + fix | AC9: <3.8GB/30s, OOM → `--cpu` khởi động lại OK; 5 vòng cắt/ghép link ≤5s |
@@ -47,8 +47,17 @@ không thermal. TelemetryFeed interface (UDP 8888, JSON `{id,lat,lon,t}`) giữ 
 
 **Ngoài plan (11/16–18):** TensorRT export script (engine build + FPS test = phía laptop, user) ·
 minimap radar heading-up + `--heading` (độ la bàn) + mũi tên N — sẵn chờ module GY-85 (user mua;
-DJI Mobile SDK không hỗ trợ Mini 2 → heading từ la bàn mặt đất, không từ drone).
+DJI Mobile SDK không hỗ trợ Mini 2 → heading **display** từ la bàn mặt đất GY-85; **bearing drone**
+từ la bàn HMC5883 gắn Mini 2 — 02/12).
 Plan `261116-1156-tensorrt-minimap-radar` (completed).
+
+**Ngoài plan (02/12) — kịch bản operator đứng im + radar** (quyết định user 02/12):
+- **Chế độ chính: operator đứng im điều khiển UAV** (Mini 2 = sensor chính); **lính di chuyển = backup**.
+- **Radar operator-centered, heading-up** (la bàn mặt đất **GY-85** → `--heading`, đã build 261116) + **la bàn drone (Mini 2 HMC5883)** correct bearing camera→true (drone bay/quay → blip địch vẫn đúng chỗ).
+- **Bỏ chấm UAV** trên minimap (DJI Fly đã hiện vị trí Mini 2) + **bỏ log đường bay** (không thấy mục đích).
+- **Radar hiện blip địch (track_id) + đồng đội (node-id)** với motion handling: EMA smoothing + afterglow 2–3s (mất target → fade, không biến đột ngột).
+- **3 node**: operator (GPS NEO-6M + la bàn GY-85) · đồng đội (GPS NEO-6M) · Mini 2 (GPS NEO-6M + la bàn HMC5883).
+- *Lưu ý:* node Mini 2 ~20g (cân node tối giản) → tổng >250g → cần đăng ký bay — **user lo giấy phép** (02/12) · không phải blocker W9.
 
 ## Sơ đồ hệ thống
 
@@ -57,7 +66,7 @@ Plan `261116-1156-tensorrt-minimap-radar` (completed).
   ┌────────────────────────────┐          ┌─────────────────────────────────────────────┐
   │  UAV DEMO                  │          │  LAPTOP C2 — TUF F15 (RTX 3050 4GB, Win11)  │
   │  i1 Pro (tập) / Mini 2  │  video   │                                             │
-  │  (demo: GPS + gimbal)      │          │  YOLO 8c + ByteTrack → TrackStore          │
+  │  (GPS + gimbal + la bàn)   │          │  YOLO 8c + ByteTrack → TrackStore          │
   │  camera ───────────────────┼─────────►│    → gater (key = track_id) → câu cảnh báo │
   │   WiFi → app phone (DJI Fly)          │      (template 0ms; SLM qwen2.5 optional)  │
   │   → AirPlay → laptop      │          │    → HUD OpenCV: box + minimap + cone FOV  │
@@ -67,9 +76,9 @@ Plan `261116-1156-tensorrt-minimap-radar` (completed).
   └────────────────────────────┘  1Hz     └─────────────────────────────────────────────┘
                                     JSON
   ┌────────────────────────────┐          ┌─────────────────────────────────────────────┐
-  │  LÍNH                      │          │  NODE GPS ĐỒNG ĐỘI (tuỳ chọn)               │
+  │  OPERATOR (đứng im)        │          │  NODE GPS ĐỒNG ĐỘI (tuỳ chọn)               │
   │  NEO-6M ── USB TTL ────────┼─────────►│  UDP 8888 {id, lat, lon, t} → chấm xanh     │
-  │  (vị trí tâm HUD)          │          │  trên minimap, không bị cảnh báo            │
+  │  (tâm radar + la bàn)      │          │  trên minimap, không bị cảnh báo            │
   └────────────────────────────┘          └─────────────────────────────────────────────┘
 ```
 

@@ -1,7 +1,7 @@
 # PDR — Heretic Version C: Target, Scope & Acceptance Criteria
 
 **Dự án:** HUD chiến thuật cho lính — YOLO + cảnh báo tiếng Việt (template + SLM Ollama optional) + HUD + telemetry UAV
-**Ngày:** 2026-10-07 · **Cập nhật:** 2026-12-01 (YOLO re-scope **8→6 class**: bớt `boat`+`bus`, giữ `person`; so sánh YOLO26s/11s — plan `261130-1745-yolo-6class-rescope-comparison`) · 2026-11-30 (UAV demo chính đổi **Mini 2 SE → Mini 2** — Mini 2 SE hết hàng; cùng 249g/GPS/áp kế/gimbal/OcuSync 2.0, camera 4K thay 1080P — không đổi pipeline 360P) · 2026-10-26 (W2 xong → **M1 done**: object-height anchor — sim 30m sai 1.2–1.3%; flash HUD 3 khung @30fps (AC4); AC1 re-ID 0.0%/150 khung; AC2 vận tốc sai 1.2%; AC3 1 cảnh báo/ngưỡng — `test_tracking.py` 7/7 + telemetry 20/20) · **B9 (nguồn `soldier`) có 2 nguồn cụ thể do user tìm 26/10: Mendeley ~8k (bird's-eye, YOLO format) + Roboflow ~4.8k — verify W3d3 (license + spot-check label + tham số thu)** · 2026-10-23 (UAV demo: **i1 Pro** đã có (chim tập) + **DJI Mini 2** (demo chính — GPS + áp kế + gimbal 4K, user mua riêng); downlink = WiFi → app phone → scrcp; W7 tam giác phân GPS giữ nguyên) · 2026-10-19 (kênh câu chữ: **template là chính** (0ms, 0 VRAM) + **SLM optional** `--slm` — giải phóng ~2GB VRAM, không phụ thuộc Ollama) · 2026-10-16 (feedback giảng viên: **dataset góc UAV** + **UAV theo dõi mục tiêu** + **FOV indicator** + **khoảng cách target→lính = tam giác phân GPS** (W7) + **object-height anchor** (W2) — UAV bay vòng quanh lính, không bay trên đầu; 2026-10-15: không tài trợ, mạng riêng WiFi/4G+VPN, UAV được cấp 360P+ — **chưa rõ ngày về**, 8 class chốt: person/soldier + 5 xe thường + military_vehicle)
+**Ngày:** 2026-10-07 · **Cập nhật:** 2026-12-02 (kịch bản **operator đứng im điều khiển UAV** — Mini 2 = sensor chính; radar **operator-centered, heading-up** (la bàn mặt đất GY-85 → `--heading`) + **la bàn drone** (Mini 2 HMC5883) correct bearing; **bỏ chấm UAV** trên minimap (DJI Fly đã hiện); radar **hiện blip địch + đồng đội** với motion handling (track_id + EMA + afterglow); **3 node** = operator+la bàn, đồng đội+GPS, Mini 2+GPS+la bàn; **bỏ log đường bay**; lính di chuyển = backup) · 2026-12-01 (YOLO re-scope **8→6 class**: bớt `boat`+`bus`, giữ `person`; so sánh YOLO26s/11s — plan `261130-1745-yolo-6class-rescope-comparison`) · 2026-11-30 (UAV demo chính đổi **Mini 2 SE → Mini 2** — Mini 2 SE hết hàng; cùng 249g/GPS/áp kế/gimbal/OcuSync 2.0, camera 4K thay 1080P — không đổi pipeline 360P) · 2026-10-26 (W2 xong → **M1 done**: object-height anchor — sim 30m sai 1.2–1.3%; flash HUD 3 khung @30fps (AC4); AC1 re-ID 0.0%/150 khung; AC2 vận tốc sai 1.2%; AC3 1 cảnh báo/ngưỡng — `test_tracking.py` 7/7 + telemetry 20/20) · **B9 (nguồn `soldier`) có 2 nguồn cụ thể do user tìm 26/10: Mendeley ~8k (bird's-eye, YOLO format) + Roboflow ~4.8k — verify W3d3 (license + spot-check label + tham số thu)** · 2026-10-23 (UAV demo: **i1 Pro** đã có (chim tập) + **DJI Mini 2** (demo chính — GPS + áp kế + gimbal 4K, user mua riêng); downlink = WiFi → app phone → scrcp; W7 tam giác phân GPS giữ nguyên) · 2026-10-19 (kênh câu chữ: **template là chính** (0ms, 0 VRAM) + **SLM optional** `--slm` — giải phóng ~2GB VRAM, không phụ thuộc Ollama) · 2026-10-16 (feedback giảng viên: **dataset góc UAV** + **UAV theo dõi mục tiêu** + **FOV indicator** + **khoảng cách target→lính = tam giác phân GPS** (W7) + **object-height anchor** (W2) — UAV bay vòng quanh lính, không bay trên đầu; 2026-10-15: không tài trợ, mạng riêng WiFi/4G+VPN, UAV được cấp 360P+ — **chưa rõ ngày về**, 8 class chốt: person/soldier + 5 xe thường + military_vehicle)
 **Runtime target:** Asus TUF F15 FX507 — RTX 3050 (4GB VRAM), i7-12700H, 16GB DDR4, **Windows 11**
 **Kịch bản:** 1 lính + 1 UAV. Phi sát thương — chỉ phát hiện + cảnh báo, không vũ khí tự động.
 
@@ -20,6 +20,8 @@
 ## 1. Target (mission statement)
 
 Heretic C là **hệ thống cảnh báo chiến thuật demo/đồ án đạt 70–80% sát thực tế**:
+**chế độ chính (02/12) = operator đứng im điều khiển UAV** (Mini 2 = sensor platform chính),
+operator là **tâm radar cố định**; **lính di chuyển = backup** (chiến trường biến thiên).
 từ video trinh sát (UAV 360P+/webcam), hệ thống phát hiện + theo dõi mục tiêu, phân biệt
 địch/đồng đội qua GPS, và cảnh báo lính qua 3 kênh — hình (box + minimap),
 **im lặng** (haptic rung khi có phần cứng — OPSEC: không lộ vị trí),
@@ -47,7 +49,7 @@ chưa chạy được đủ AC1–AC11 (AC4 = chế độ fallback hình ảnh c
 | S1 | **Tracking (ByteTrack)** | Real-time; track_id ổn định; tính **vận tốc + tốc độ tiếp cận**; gater chuyển key từ `(target, bearing)` sang `track_id`; **nhiều target → cảnh báo target gần nhất** (câu cảnh báo + HUD có khoảng cách m + hướng từ lính); **khoảng cách target→lính**: W2 **object-height anchor** (scale = kích thước thật class / chiều cao box, ±15–25%, không cần alt UAV) → W7 **tam giác phân GPS** (GPS UAV + alt + góc chúi + FOV + pixel → lat/lon target → 2D tới lính, ±10–15%) — model pixel-scale cố định 0.05 chỉ đúng ở độ cao ~15–22m (sai ×1.5–3 ở 30–50m) | AC1–AC3 |
 | S2 | **Kênh cảnh báo im lặng** | **Hiện tại: HUD flash + SLM (chưa có module rung).** Haptic (Arduino + motor) giữ làm mục blocked — bật lại khi có phần cứng, AC4 fallback = flash hình <100ms | AC4 |
 | S3 | **Mạng riêng WiFi + link loss** | **Thay LoRa** (quyết định 2026-10-15). **Re-scope 18/11: bỏ WireGuard** (không có SIM 4G, demo trong vùng phủ AP) — hotspot WPA2 riêng + UDP 8888; **interface `TelemetryFeed` không đổi**; link đứt → chế độ cục bộ TTL 5s (đã có `STALE_AFTER_S`); **video pipe AirPlay qua WiFi**: drone → iPhone (DJI Fly) → AirPlay qua hotspot → UxPlay trên laptop (Mini 2 không có link trực tiếp laptop; iPhone là iOS → không scrcp); OcuSync ép 5.8GHz để tách khỏi hotspot 2.4GHz | AC5 |
-| S4 | **UAV tuần tra + FOV + theo dõi** | Flycam bay theo lộ trình quanh vị trí người được bảo vệ (MAVLink qua DJI Virtual Port của Mini 2 nếu verify OK, nếu không = bay tay theo route gợi ý); laptop vẽ **vùng phủ camera** (cone) lên minimap; **chế độ follow: UAV bay theo vị trí mục tiêu** (sim: theo track; real: MAVLink GOTO / HUD chỉ hướng cho phi công); **indicator target trong/ngoài tầm nhìn UAV**; mode sim khi chưa bay thật | AC6 |
+| S4 | **UAV tuần tra + FOV + theo dõi** | Flycam bay theo lộ trình quanh vị trí người được bảo vệ (MAVLink qua DJI Virtual Port của Mini 2 nếu verify OK, nếu không = bay tay theo route gợi ý); laptop vẽ **vùng phủ camera** (cone) lên minimap; **minimap = radar operator-centered, heading-up** (la bàn mặt đất GY-85 → `--heading`), **bỏ chấm UAV** (DJI Fly đã hiện vị trí Mini 2), **bearing target correct bằng la bàn drone** (Mini 2 HMC5883) → blip địch đúng chỗ khi drone bay/quay, radar **hiện blip địch (track_id) + đồng đội (node-id)** với motion (EMA + afterglow 2–3s), **3 node** = operator+la bàn, đồng đội+GPS, Mini 2+GPS+la bàn; **chế độ follow: UAV bay theo vị trí mục tiêu** (sim: theo track; real: MAVLink GOTO / HUD chỉ hướng cho phi công); **indicator target trong/ngoài tầm nhìn UAV**; mode sim khi chưa bay thật | AC6 |
 | S5 | **YOLO 6 class (góc UAV)** | 6 class (re-scope 2026-12-01 từ 8c — bớt `bus`+`boat`, **giữ `person`**): `person, soldier, car, motorcycle, truck, military_vehicle` — **gộp tất cả xe quân sự thành 1 class** (không phân tank/IFV/pháo), **loại máy bay**, **phân biệt người thường/lính**. Dataset **đặc thù UAV** (yêu cầu giảng viên 2026-10-16): MVRSD (góc drone/satellite, gộp label) + **VisDrone** (ảnh drone: person + 3 xe) + footage UAV thật tự quay (khi UAV về — gold standard, đồng thời là nguồn `soldier` B9); **tham số thu (độ cao, tốc độ, FOV) ghi vào báo cáo**; server multi-GPU; **pin version ultralytics server=laptop** | AC7 |
 | S6 | **Demo UAV (i1 Pro / Mini 2, 360P+)** | Video source abstraction (webcam / RTSP / UVC / file / **mirror window — AirPlay iPhone**); hiệu chỉnh YOLO cho input 360P; chạy demo end-to-end bằng UAV thật | AC8 |
 | S7 | **Kênh câu chữ (template + SLM optional)** | template f-string = **chính** (0ms, 0 VRAM, luôn hoạt động); SLM qwen2.5:3b Ollama = optional qua `--slm` (cảnh báo tiếng Việt ≤12 từ, advisory chỉ cho C2) — **không** vào vòng lặp thời gian thực | AC10 |
@@ -74,6 +76,7 @@ xuống/tilt trước, target cách 10–50m ≈ 20–60 px.
 - Khoảng cách **đo** thật (stereo/ToF/LiDAR) — W2: object-height anchor (±15–25%); từ W7: **tam giác phân GPS từ UAV** (±10–15%); stereo/ToF = Phase 6.
 - CQB <10m, nhóm mục tiêu di chuyển rất nhanh — YOLO không hứa.
 - Target 0,2s cho SLM — **không đạt được** (floor ~0,4s qua Ollama API, đã đo).
+- **Log đường bay UAV** — bỏ 02/12 (không thấy mục đích hữu dụng; DJI Fly đã ghi position + map Mini 2).
 
 ## 5. Acceptance criteria (đo được — cơ chế "đảm bảo")
 
@@ -113,7 +116,7 @@ xuống/tilt trước, target cách 10–50m ≈ 20–60 px.
 5. **UAV chuyển chế độ follow: bay theo vị trí mục tiêu** — HUD cập nhật liên tục
    khoảng cách (m) + hướng từ lính đến địch (tam giác phân GPS từ UAV, ±10–15%;
    vị trí lính từ GPS 1Hz).
-6. Lính đồng đội (GPS giả) hiện chấm xanh trên minimap, không bị cảnh báo.
+6. Radar (operator-centered, heading-up): **blip địch (đỏ) + đồng đội (xanh)**; địch di chuyển → blip trượt mượt (EMA + afterglow), đồng đội không bị cảnh báo.
 7. Cắt mạng node telemetry (tắt WiFi node) → HUD chuyển local mode sau 5s, không crash.
 8. (Bay thật) UAV đổi waypoint / GOTO mục tiêu, FOV di chuyển theo.
 
@@ -142,6 +145,7 @@ xuống/tilt trước, target cách 10–50m ≈ 20–60 px.
 | VisDrone license / tham số thu chưa verify | Verify license + độ cao thu ở W3; fallback: MVRSD + footage tự quay (ghi trade-off trong báo cáo) |
 | **alt/FOV của UAV được cấp chưa biết** (input tam giác phân GPS) | B1: đo khi UAV về (bay 30m, marker 10m, đếm pixel) + verify alt; sim nominal h=30m, FOV 60° tới đó; re-verify trước W9 |
 | Object-height anchor: người ngồi/đằng người (box ngắn) → over-estimate | `box_h < 8px` → fallback scale 0.05; bảng kích thước theo class; W7 GPS là model chính, anchor là cầu nối + fallback |
+| **Node Mini 2 (GPS + la bàn) ~20g → tổng >250g** | Cần đăng ký bay (ngưỡng >250g) — **user tự lo giấy phép** (02/12) · không phải blocker W9 |
 
 ## 10. Câu hỏi mở (chưa giải quyết)
 
