@@ -40,7 +40,7 @@ def train(args, base_path: Path, run_name: str, final_weight: Path) -> Path:
     else:
         model = YOLO(str(base_path))
         model.train(
-            data=str(DATA_YAML),
+            data=str(args.data),  # --data picks the dataset (default 8c; 6c for the rescoped schema)
             epochs=args.epochs,
             batch=args.batch,
             imgsz=args.imgsz,
