@@ -5,19 +5,33 @@ nhận vị trí đồng đội (node 2) qua **UDP 8888** — tất cả trên 1
 Đây là critical path của demo — làm theo thứ tự các Part dưới, mỗi Part có
 **điểm kiểm tra** (✓) trước khi sang Part kế.
 
+**Part 0–5 chạy được KHÔNG cần drone.** Chân drone (Mini 2 → laptop) = **PART 7**,
+làm khi drone về tay (W9).
+
 **Thời lượng:** ~1.5–3h (gồm 30–90p build UxPlay + 30–60p bench).
 **Sửa 19/11:** phone là iOS → AirPlay (không scrcp/adb); node 2 = iSH trên iPhone.
 **Sửa 23/11:** app nhận AirPlay = **UxPlay** (build từ source qua MSYS2 — repo
 AirPlayReceiver cũ đã gỡ; UxPlay KHÔNG có bản `.exe` tải sẵn, phải compile).
 
 ```
-Drone (Mini 2) ──OcuSync 5.8GHz──► iPhone (DJI Fly)      [sau này, W9]
-iPhone ──AirPlay (WiFi)──► laptop: window UxPlay → capture (mss) → HUD
+Mini 2 ──OcuSync 2.0 (RF riêng 2.4/5.8GHz, ~120ms)──► RC-N1 (controller, KO màn hình)
+                                                          │ CÁP USB-C / Lightning
+                                                          ▼
+                                              iPhone (DJI Fly = màn hình phi công)
+                                                          │ AirPlay (WiFi, mạng heretic)
+                                                          ▼
+                                  laptop: window UxPlay → mss capture → HUD (YOLO)
 iPhone (iSH) ──UDP 8888──► laptop: TelemetryFeed (chấm xanh trên minimap)
 ```
 
+**Đọc sai-lạ-nhất thường gặp:** RC-N1 **không phát WiFi** và **không có màn hình**.
+Video từ drone xuống iPhone bằng **cáp**, không bằng mạng. Nên "downlink drone"
+không phải một link WiFi — nó là **cáp USB**. Hệ quả: toàn bộ Part 0–1 (hotspot,
+AirPlay, UxPlay, iSH) **giữ nguyên**, chỉ thêm drone vào **đầu** chuỗi. Chi tiết
++ các bẫy: **PART 7**.
+
 Tách băng tần (khi bay drone): **OcuSync ép 5.8GHz** trong DJI Fly
-(Settings → Transmission frequency) vì hotspot Windows chỉ phát 2.4GHz.
+(Settings → Transmission) — lý do thật ở §7.1.
 
 ---
 
@@ -308,6 +322,114 @@ Gửi 5 con số (chụp màn hình console cũng được):
 
 ---
 
+## PART 7 — Chân drone: Mini 2 → iPhone → laptop (W9, cần drone trong tay)
+
+> Trạng thái: **chưa verify trên thiết bị thật** — Mini 2 vừa về, chưa bay lần nào.
+> Mọi mục đánh dấu `⚠ verify` phải kiểm tra thực tế trước khi tin.
+
+### 7.1 Băng tần — lý do thật phải ép OcuSync 5.8GHz
+
+- OcuSync 2.0 là **RF riêng** giữa drone và RC-N1 → **không đi qua WiFi của laptop**,
+  nên **không tranh packet** với UDP 8888 hay AirPlay.
+- **Nhưng** nếu OcuSync rơi xuống **2.4GHz** thì nó **tranh phổ** với hotspot 2.4GHz
+  của laptop (cùng dải, cùng không gian) → giật video. Đây là lý do thật, không phải
+  "tranh IP".
+- DJI Fly → `Settings` → `Transmission` → chọn **5.8GHz** (cố định, không để Auto).
+- Vẫn giật → tắt hotspot 2.4GHz, dùng router 5GHz riêng (cùng SSID `heretic`, WPA2).
+
+### 7.2 Việc PHẢI verify khi bay lần đầu
+
+| # | Câu hỏi | Cách test | Nếu FAIL |
+|---|---------|-----------|----------|
+| D1 ⚠ verify | iPhone **giữ WiFi khi đang cắm cáp vào RC-N1** không? (AirPlay còn sống?) | Bật drone + nối iPhone vào RC-N1, thấy hình trong DJI Fly → mở Control Center → Screen Mirroring → chọn laptop | Mirror **trước** khi cắm cable; hoặc iPhone thứ 2 chạy iSH + mirror riêng |
+| D2 ⚠ verify | DJI Fly có **chế độ ẩn UI / full-screen** không? | Tìm nút che HUD-overlays khi xem live view | Không có → phải **crop** vùng video trong window UxPlay (ghim toạ độ crop 1 lần) |
+| D3 ⚠ verify | First khớp **cáp iPhone ↔ RC-N1** chưa (Lightning vs USB-C)? | Nhìn chân cổng trên RC-N1 + cổng iPhone | RC-N1 bán kèm 2 loại cable; thiếu 1 loại là bó tay tại hiện trường → mang dư cả 2 |
+| D4 | **Latency cả chuỗi** (bảng 7.4) | Đo như Part 4.4 nhưng dùng live view + đồng hồ trong DJI Fly | Nếu >1.5s: hạ chất lượng live view trong DJI Fly (720p, không 4K) |
+| D5 | **Pin iPhone** khi chạy đồng thời DJI Fly + AirPlay + iSH | Bay 1 phi vụ ~20 phút, đọc % pin lúc đầu/cuối | Power bank + cable dài; hoặc bỏ iSH (dùng node ESP32 riêng — xem 7.5) |
+
+**Rủi ro hiện trường thêm:**
+- Hotspot Windows **không có internet** → iPhone có thể báo "no internet" và tự rơi
+  sang 4G/5G → mất đường vào UxPlay. Tắt **Wi-Fi Assist**
+  (`Settings` → `Mobile Service` → kéo xuống cuối → **Wi-Fi Assist: OFF**) trước khi bay.
+- Phi công (cầm RC-N1) và người vận hành laptop (nhìn HUD) là **2 người khác nhau**
+  → chuẩn bị 1 người, đừng tính 1 mình một lúc vừa bay vừa canh banner cảnh báo.
+
+### 7.3 Pixel geometry — cái bẫy của geolocation (`tactical_geolocation.py`)
+
+`pixel_to_ground()` giả định pixel nằm **trong khung hình có FOV đã biết**. Nhưng YOLO
+thấy **window UxPlay**, không phải camera:
+
+- DJI Fly **vẽ UI đè lên video** (telemetry, nút, thanh pin) → những pixel đó
+  **không** phải ảnh camera.
+- Video có thể bị **scale / letterbox** khi vào window mirror.
+- Nếu `--cam-fov` là FOV camera thật nhưng pixel lại là toạ độ window →
+  **distance sai hệ thống** (không phải noise, mà lệch một hướng cố định).
+
+**Xử lý — chọn 1:**
+1. DJI Fly full-screen (nếu D2 OK) + crop đúng vùng video → `--cam-fov` = FOV thật,
+   frame = vùng đã crop. Sạch nhất.
+2. **Hiệu chuẩn B1 qua đường mirror**: bay 30m, đặt 2 marker cách nhau đúng 10m
+   theo trục ngang, **đếm pixel trên window UxPlay của laptop** → suy ra `f_px` và
+   FOV hiệu dụng.
+
+> **Sửa cách làm B1:** phải đo FOV **qua đường mirror** (đếm pixel trên laptop),
+> **KHÔNG** đếm trong app DJI Fly trên điện thoại. Nếu không, `NOMINAL_FOV_DEG` sẽ
+> không khớp với pixel mà `pixel_to_ground()` nhận → số đẹp nhưng sai.
+
+### 7.4 Latency — ngân sách (ước tính, **chưa đo**)
+
+| Chặng | Ước tính |
+|---|---|
+| OcuSync 2.0 (spec DJI) | ~120 ms |
+| DJI Fly decode + render | ~50–100 ms |
+| iOS screen encode + AirPlay | ~150–300 ms |
+| UxPlay decode + mss capture | ~50–150 ms |
+| YOLO (đã đo trên laptop) | ~30–65 ms |
+| **Tổng** | **~0.4–0.7 s** |
+
+Detect + warn thì ~0.5s chấp nhận được. Ngưỡng **<0.8s** ở Part 4.4 là cho **chân
+clip** (AirPlay + clip có sẵn trong máy) — chân drone **chưa từng đo**, coi như D4.
+
+### 7.5 Telemetry UAV — chân chưa có đường ⚠ QUYẾT ĐỊNH MỞ
+
+**AirPlay chỉ mang VIDEO.** Node `uav` (lat/lon/alt trên UDP 8888) **không** đi được
+qua đường này. Ba phương án:
+
+| | Phương án | Pros | Cons |
+|---|---|---|---|
+| **T1** | `udp_position_sender.py` chạy trên laptop (`--id uav`) | 0đ, 0 phút, code đã có; đủ cho demo + slides | **Giả** — không phải GPS thật; phải ghi rõ trong báo cáo/bảo vệ |
+| **T2** | ESP32 + NEO-6M gắn lên Mini 2 (`hardware-bom.md` §3) | GPS + alt **thật**, đúng kiến trúc đề xuất | +25g → **Mini 2 vượt 250g → phải đăng ký**; phải tìm nguồn 5V + điểm bắt vít trên khung Mini 2 (khó, khung rất nhỏ); W8 mới có linh kiện |
+| **T3** | Đọc telemetry **từ hình** (OCR vùng số trên DJI Fly trong window UxPlay) | 0đ, dữ liệu **thật** | Fragile (đổi font/nền là hỏng); OCR ~1Hz nên không ảnh hưởng FPS; **chưa ai làm** |
+
+### 7.6 MAVLink / QGroundControl: DEAD END cho Mini 2
+
+- DJI **không dùng MAVLink** — MAVLink Inspector ghi rõ: *"DJI aircraft do not use
+  MAVLink and are not supported."*
+- **DJI Mobile SDK không hỗ trợ Mini 2** (v4/v5 chỉ Mavic / Air / Matrice / Enterprise;
+  đến cả Air 3 còn thiếu).
+- Thuật ngữ "DJI Virtual Port" trong blind-spot register **không có trong tài liệu
+  DJI**; thứ gần nhất là *Virtual Stick API* của Mobile SDK — cũng không áp dụng cho
+  Mini 2.
+- Ngoại lệ duy nhất: **Litchi** hỗ trợ Mini 2 (qua partnership, không phải SDK công
+  khai). Nếu cần waypoint thật thì đó là đường duy nhất để thử — nhưng **không lập
+  trình được** và chưa ai trong nhóm biết dùng.
+
+→ **Hệ quả:** variant A (upload mission tự động từ HUD) **KHÔNG khả thi** với Mini 2.
+W7 chỉ làm **variant B** (vẽ route gợi ý trên minimap + console + HUD chỉ hướng/khoảng
+cách cho phi công **bay tay**). Đây là điều plan đã "build trước" — nên không đổi code,
+chỉ **đóng B2**.
+
+### 7.7 Thứ tự làm khi bay lần đầu
+
+1. **D1** (WiFi + AirPlay khi cắm cable) — gate tiên quyết; fail là đổi kiến trúc.
+2. **D2 + 7.3** (full-screen / crop) — quyết định frame nào đưa vào YOLO.
+3. Bay đo **B1 qua đường mirror** (7.3 cách 2) → ghi FOV/alt/pitch thật vào
+   `NOMINAL_*` của `tactical_geolocation.py` + `--cam-fov`.
+4. **D4** (latency) + **D5** (pin).
+5. Chốt **T1/T2/T3** cho telemetry UAV (7.5).
+
+---
+
 ## Troubleshooting
 
 | Triệu chứng | Nguyên nhân → xử lý |
@@ -319,4 +441,8 @@ Gửi 5 con số (chụp màn hình console cũng được):
 | HUD không có chấm xanh | sender sai `--target` / firewall laptop chặn port 8888 → chạy lại Part 2.3 với IP đúng; tắt tạm Windows Firewall test |
 | `bench_window_capture.py` báo "khong tim thay window" | UxPlay chưa mở / title sai → mở `build/uxplay`, chạy `--list` để xem title thật rồi thay `--title` |
 | Hotspot drop client khi chạy 30 phút | Giới hạn hotspot Windows → dùng router cũ làm AP 5GHz (settings WPA2, cùng tên `heretic`) |
-| Video drone giật khi bay thật (W9) | OcuSync đang 2.4GHz tranh sóng → ép 5.8GHz trong DJI Fly |
+| Video drone giật khi bay thật (W9) | OcuSync đang 2.4GHz **tranh phổ** với hotspot 2.4GHz (không tranh IP) → ép 5.8GHz trong DJI Fly, xem §7.1 |
+| iPhone mất AirPlay ngay khi cắm cable vào RC-N1 | iOS có thể ưu tiên USB accessory → §7.2 D1; mirror trước khi cắm, hoặc iPhone thứ 2 |
+| iPhone tự rơi sang 4G/5G khi bay | Hotspot không có internet → tắt **Wi-Fi Assist** trước khi bay (§7.2) |
+| Distance trên HUD sai **một hướng cố định** (không phải nhiễu) khi bay drone | Pixel là toạ độ **window UxPlay** chứ không phải camera → §7.3; phải đo FOV qua đường mirror |
+| Muốn HUD tự bay theo route (variant A) | **Không được** — DJI không dùng MAVLink, Mobile SDK không hỗ trợ Mini 2 (§7.6) → chỉ variant B (bay tay) |

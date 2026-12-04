@@ -73,8 +73,8 @@ bảo vệ đến target; câu SLM có cả hai: "CẢNH BÁO: Kẻ địch các
 **"MỤC TIÊU TRONG/NGOÀI TẦM NHÌN"** (test điểm trong cone FOV 90°, tầm 300m).
 
 **Hỏi: UAV bay trên đầu đối tượng, đi cùng theo vật thể?** — *Mới (W7–W8):* **chế độ
-follow** — sim: UAV bay tới vị trí ước tính target; real: MAVLink GOTO (nếu UAV hỗ trợ)
-hoặc HUD chỉ hướng + khoảng cách cho phi công bay theo.
+follow** — sim: UAV bay tới vị trí ước tính target; real: HUD chỉ hướng + khoảng cách
+cho phi công bay theo (Mini 2 không MAVLink — đã xác định 04/12, xem §7).
 **Vòng demo = đúng yêu cầu: bay trên đầu → đi cùng theo → đo khoảng cách (m) + hướng → cảnh báo.**
 
 **Hỏi: UAV bay vòng (không trên đầu lính) thì tính khoảng cách target→lính thế nào?** —
@@ -134,14 +134,14 @@ không cần hạ tầng riêng.
 UAV được cấp. Phần cứng mới (haptic, ESP32 node, thermal) chỉ khi được cấp/tài trợ.
 
 **Register điểm mù (B1–B9)** — mọi điểm mù có deadline giải quyết (plan.md):
-UAV: i1 Pro đã có (chim tập), Mini 2 (demo chính) — B1–B3 còn lại: đo FOV/alt + verify DJI Virtual Port khi về, trước W9; nguồn ảnh class `soldier` (B9 → W3d3);
+UAV: i1 Pro đã có (chim tập), Mini 2 (demo chính) — **B2 đã đóng 04/12 (Mini 2 không MAVLink → variant A loại, chỉ bay tay theo route gợi ý)**; B1 còn lại: đo FOV/alt/pitch qua đường mirror, trước W9; nguồn ảnh class `soldier` (B9 → W3d3);
 truy cập Baidu (B5 → W3d1); 360P chất lượng (B6 → W1 bước 1, retest khi UAV về)…
 
 ## 7. Rủi ro chính
 
 | Rủi ro | Mitigation |
 |--------|------------|
-| **FOV/alt thực + DJI Virtual Port của Mini 2 chưa verify** (downlink đã rõ 23/10: WiFi → app phone → scrcp) | i1 Pro bay thử ngay; Mini 2 verify khi về (trước W9); build sim-first W1–W6 |
+| **FOV/alt/pitch thực của Mini 2 chưa đo** (downlink đã rõ: RC-N1 → cáp USB → DJI Fly → **AirPlay**, sửa 19/11 — scrcp chỉ Android) | FOV phải đo **qua window UxPlay** (đường mirror thật) nếu không pixel YOLO không khớp FOV; ~5 mục verify khác khi bay lần đầu: `network-setup.md` PART 7 |
 | Chất lượng detection trên 360P (người 20m chỉ ~40–60 px) | W1: test model hiện tại trên 360P tổng hợp; tune imgsz/NMS ở W6 |
 | MVRSD tải qua Baidu — server có thể không truy cập | Verify W3d1; fallback: AMAD/InvictusRex (GitHub release) |
 | Không có nguồn ảnh class `soldier` (B9) | Research W3d3; fallback: tự ghi footage thao trường; nếu không → escalate (giữ 7 class) |

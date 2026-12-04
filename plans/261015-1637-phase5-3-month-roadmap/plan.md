@@ -92,8 +92,8 @@ dữ liệu cũ >5s tự vô hiệu — cơ chế `STALE_AFTER_S` đã có ở `
 
 | # | Điểm mù | Impact | Khi nào hết mù | Cách giải quyết |
 |---|---------|--------|----------------|-----------------|
-| B1 | **alt + FOV thực của Mini 2** (input tam giác phân GPS) — *downlink đã rõ 23/10: cả i1 Pro lẫn Mini 2 đều WiFi → app phone → mirror → laptop (sửa 19/11: iPhone là iOS → **AirPlay**)* | Variant video W6 = mirror window (**AirPlay**; chốt 23/10, sửa 19/11); geolocation W7 (nominal h=30m, FOV 60° tới đó) | **Khi Mini 2 về tay + 1 tuần** | **Đo FOV (bay 30m, đánh dấu 2 điểm cách 10m, đếm pixel) + verify alt + đọc góc gimbal app**; ghi kết quả vào đây; tới trước W9 (field test) |
-| B2 | **MAVLink/GCS** — Mini 2: **DJI Virtual Port** (MAVLink tập hợp giới hạn: telemetry + GOTO/waypoint) — verify thực | W7: upload waypoint tự động (variant A) vs bay tay theo route gợi ý (variant B — build trước) | **Khi Mini 2 về tay + 1 tuần** | DJI Assistant/virtual port + QGroundControl; i1 Pro: không MAVLink (chỉ chim tập) |
+| B1 | **alt + FOV thực của Mini 2** (input tam giác phân GPS) — *downlink đã rõ 23/10: cả i1 Pro lẫn Mini 2 đều WiFi → app phone → mirror → laptop (sửa 19/11: iPhone là iOS → **AirPlay**)* | Variant video W6 = mirror window (**AirPlay**; chốt 23/10, sửa 19/11); geolocation W7 (nominal h=30m, FOV 60° tới đó) | **Khi Mini 2 về tay + 1 tuần** | **Đo FOV (bay 30m, đánh dấu 2 điểm cách 10m, đếm pixel) + verify alt + đọc góc gimbal app**; ghi kết quả vào đây; tới trước W9 (field test). **⚠ sửa 04/12:** đếm pixel **phải qua window UxPlay trên laptop** (đường mirror thật), KHÔNG đếm trong app DJI Fly trên phone — YOLO thấy window, không thấy camera, nên `--cam-fov` sẽ không khớp pixel → distance lệch hệ thống (`docs/network-setup.md` §7.3). Thêm: σpitch 3° đẩy p90 range lên ~30% (`test_geolocation.py`) → **bắt buộc đọc gimbal pitch**, không chỉ FOV/alt |
+| B2 | **MAVLink/GCS** — Mini 2: **DJI Virtual Port** (MAVLink tập hợp giới hạn: telemetry + GOTO/waypoint) — verify thực | W7: upload waypoint tự động (variant A) vs bay tay theo route gợi ý (variant B — build trước) | **✓ ĐÓNG 04/12 = KHÔNG CÓ** | **variant A (upload mission tự động) KHÔNG khả thi** với Mini 2: (a) DJI không dùng MAVLink — MAVLink Inspector: *"DJI aircraft do not use MAVLink and are not supported"*; (b) DJI Mobile SDK không hỗ trợ Mini 2 (v4/v5 chỉ Mavic/Air/Matrice/Enterprise, đến cả Air 3 còn thiếu); (c) thuật ngữ "DJI Virtual Port" không có trong tài liệu DJI — gần nhất là *Virtual Stick API* (Mobile SDK), cũng không áp dụng Mini 2. Ngoại lệ duy nhất: **Litchi** hỗ trợ Mini 2 qua partnership (không phải SDK công khai) → có waypoint nhưng **không lập trình được**. → **chỉ làm variant B** (đúng thứ plan đã build trước); chi tiết `docs/network-setup.md` §7.6. *(bằng chứng từ search 04/12, chưa test trên máy — nếu sau này dùng Litchi thì mở lại)* |
 | B3 | **Vị trí UAV** — Mini 2: **có GPS + áp kế** ✓ (spec 23/10); i1 Pro: không GPS (chỉ chim tập) | W7 tam giác phân GPS khả thi với Mini 2 | **Đóng khi Mini 2 về tay** (verify GPS lock + alt) | i1 Pro không block gì (chỉ tập bay + test AirPlay bridge) |
 | B4 | Node ESP32+NEO-6M trong BOM **chưa mua** (`hardware-bom.md` ghi "chưa mua") | Không có node GPS vật lý → demo dùng `--soldier-gps` + đồng đội mô phỏng | W1 | Đếm kho; nếu không có → dùng đường sim (code đã hỗ trợ) |
 | B5 | **MVRSD qua Baidu pan** — server có truy cập không? | — | **✓ ĐÓNG 27/10** | MVRSD đã tải qua **mirror InvictusRex (GitHub LFS)** — không cần Baidu; 13,582 ảnh verify YOLO format |
@@ -485,4 +485,30 @@ epoch41 + edit `heretic_phase4_hud.py`.
 **Việc user cuối tuần (drone trong tay):** B1 bay đo FOV/alt (30m, 2 điểm cách 10m, đếm pixel,
 đọc gimbal pitch) · B2 verify DJI Virtual Port (QGroundControl) → chốt variant A/B · B3 GPS
 lock + áp kế · giấy phép bay (node >250g → đăng ký).
-**Còn mở:** plan W7 → implement (session này) · số B1 → defaults geolocation · B2 → variant A.
+**Còn mở:** plan W7 → implement (session này) · số B1 → defaults geolocation · ~~B2 → variant A~~ (đã đóng — xem Session 17).
+
+### Session 17 — 2026-12-04 (vá chỗ trống network-setup chân drone; đóng B2)
+
+**Bối cảnh:** user phát hiện `docs/network-setup.md` chỉ cover **chân clip** (hotspot + UxPlay
++ AirPlay + iSH), còn chân drone đúng **1 dòng placeholder** `[sau này, W9]`. Scout xác nhận
+đúng → viết bổ sung.
+**Kết quả/quyết định:**
+- Thêm **PART 7** vào `docs/network-setup.md` (7.1 băng tần · 7.2 5 mục ⚠verify · 7.3 pixel
+  geometry · 7.4 latency budget · 7.5 telemetry UAV · 7.6 MAVLink dead-end · 7.7 thứ tự bay)
+  + sửa sơ đồ topology đầu doc (RC-N1 thiếu) + 5 dòng Troubleshooting.
+- **Sửa sai bản chất ở sơ đồ cũ:** RC-N1 là controller *phone-based* — **không màn hình,
+  không phát WiFi**; video xuống iPhone bằng **cáp USB**, không phải mạng. Nên Part 0–1 giữ
+  nguyên, chỉ thêm drone vào đầu chuỗi.
+- **Đóng B2 = variant A không khả thi** (DJI không MAVLink + Mobile SDK không hỗ trợ Mini 2)
+  → W7 chỉ làm **variant B**. Không đổi code (plan đã build variant B trước).
+- **Sửa cách đo B1:** FOV phải đếm pixel **trên window UxPlay của laptop** (đường mirror thật),
+  không phải trong app DJI Fly trên phone — nếu không `--cam-fov` không khớp pixel YOLO thấy.
+- **Phát hiện mới (chưa xử lý): telemetry UAV không có đường.** AirPlay chỉ mang video;
+  node `uav` cần lat/lon/alt qua UDP 8888. Ba phương án **T1** (sender giả trên laptop — 0đ,
+  demo được nhưng phải ghi rõ) / **T2** (ESP32+NEO-6M gắn lên Mini 2 — thật nhưng +25g →
+  **vượt 250g phải đăng ký**, không có điểm bắt vít rõ trên khung Mini 2) / **T3** (OCR số
+  telemetry từ hình — thật, fragility cao).
+**Việc user cuois tuần:** bay lần đầu → làm theo §7.7 (D1 gate tiên quyết: iPhone giữ WiFi khi
+cắm cable RC-N1?).
+**Còn mở:** chốt T1/T2/T3 · D1–D5 chưa verify (chưa bay) · số B1 · **Phase 02 W7 chưa được
+duyệt** (câu hỏi "làm tiếp Phase 02 hay review Phase 01 trước" vẫn treo).

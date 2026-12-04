@@ -10,10 +10,10 @@
 > Mọi phần cứng mua mới (LoRa, E88 Pro, module rung, Lepton) = **BLOCKED** cho tới khi user báo phần cứng mới.
 > **UAV demo (cập nhật 2026-11-30):** **i1 Pro** (mini drone 360–480P, WiFi → app phone,
 > không GPS/MAVLink — chim tập, đã có tay) + **DJI Mini 2** (249g, **GPS + áp kế + gimbal
-> 4K**, bay 31 phút — demo chính, user mua riêng; downlink = DJI Fly (app phone) →
-> **AirPlay qua WiFi (iPhone; sửa 19/11 — scrcp Android-only)**; MAVLink giới hạn qua
-> **DJI Virtual Port**). UAV "được cấp" (nếu về)
-> = lựa chọn thay thế.
+> 4K**, bay 31 phút — demo chính, user mua riêng; downlink = RC-N1 → **cáp USB** →
+> DJI Fly (app phone) → **AirPlay qua WiFi (iPhone; sửa 19/11 — scrcp Android-only)**;
+> điều khiển: **không MAVLink** (đã xác định 04/12 — §9, §10.2). UAV "được cấp" (nếu về)
+> = lựa chọn thay thế. Chi tiết mạng chân drone: `network-setup.md` PART 7.
 
 ---
 
@@ -49,7 +49,7 @@ chưa chạy được đủ AC1–AC11 (AC4 = chế độ fallback hình ảnh c
 | S1 | **Tracking (ByteTrack)** | Real-time; track_id ổn định; tính **vận tốc + tốc độ tiếp cận**; gater chuyển key từ `(target, bearing)` sang `track_id`; **nhiều target → cảnh báo target gần nhất** (câu cảnh báo + HUD có khoảng cách m + hướng từ lính); **khoảng cách target→lính**: W2 **object-height anchor** (scale = kích thước thật class / chiều cao box, ±15–25%, không cần alt UAV) → W7 **tam giác phân GPS** (GPS UAV + alt + góc chúi + FOV + pixel → lat/lon target → 2D tới lính, ±10–15%) — model pixel-scale cố định 0.05 chỉ đúng ở độ cao ~15–22m (sai ×1.5–3 ở 30–50m) | AC1–AC3 |
 | S2 | **Kênh cảnh báo im lặng** | **Hiện tại: HUD flash + SLM (chưa có module rung).** Haptic (Arduino + motor) giữ làm mục blocked — bật lại khi có phần cứng, AC4 fallback = flash hình <100ms | AC4 |
 | S3 | **Mạng riêng WiFi + link loss** | **Thay LoRa** (quyết định 2026-10-15). **Re-scope 18/11: bỏ WireGuard** (không có SIM 4G, demo trong vùng phủ AP) — hotspot WPA2 riêng + UDP 8888; **interface `TelemetryFeed` không đổi**; link đứt → chế độ cục bộ TTL 5s (đã có `STALE_AFTER_S`); **video pipe AirPlay qua WiFi**: drone → iPhone (DJI Fly) → AirPlay qua hotspot → UxPlay trên laptop (Mini 2 không có link trực tiếp laptop; iPhone là iOS → không scrcp); OcuSync ép 5.8GHz để tách khỏi hotspot 2.4GHz | AC5 |
-| S4 | **UAV tuần tra + FOV + theo dõi** | Flycam bay theo lộ trình quanh vị trí người được bảo vệ (MAVLink qua DJI Virtual Port của Mini 2 nếu verify OK, nếu không = bay tay theo route gợi ý); laptop vẽ **vùng phủ camera** (cone) lên minimap; **minimap = radar operator-centered, heading-up** (la bàn mặt đất GY-85 → `--heading`), **bỏ chấm UAV** (DJI Fly đã hiện vị trí Mini 2), **bearing target correct bằng la bàn drone** (Mini 2 HMC5883) → blip địch đúng chỗ khi drone bay/quay, radar **hiện blip địch (track_id) + đồng đội (node-id)** với motion (EMA + afterglow 2–3s), **3 node** = operator+la bàn, đồng đội+GPS, Mini 2+GPS+la bàn; **chế độ follow: UAV bay theo vị trí mục tiêu** (sim: theo track; real: MAVLink GOTO / HUD chỉ hướng cho phi công); **indicator target trong/ngoài tầm nhìn UAV**; mode sim khi chưa bay thật | AC6 |
+| S4 | **UAV tuần tra + FOV + theo dõi** | Flycam bay theo lộ trình quanh vị trí người được bảo vệ — **bay tay theo route gợi ý** (đã xác định 04/12: Mini 2 không MAVLink → variant A "upload mission tự động" loại; xem §9); laptop vẽ **vùng phủ camera** (cone) lên minimap; **minimap = radar operator-centered, heading-up** (la bàn mặt đất GY-85 → `--heading`), **bỏ chấm UAV** (DJI Fly đã hiện vị trí Mini 2), **bearing target correct bằng la bàn drone** (Mini 2 HMC5883) → blip địch đúng chỗ khi drone bay/quay, radar **hiện blip địch (track_id) + đồng đội (node-id)** với motion (EMA + afterglow 2–3s), **3 node** = operator+la bàn, đồng đội+GPS, Mini 2+GPS+la bàn; **chế độ follow: UAV bay theo vị trí mục tiêu** (sim: theo track; real: HUD chỉ hướng + khoảng cách cho phi công bay theo); **indicator target trong/ngoài tầm nhìn UAV**; mode sim khi chưa bay thật | AC6 |
 | S5 | **YOLO 6 class (góc UAV)** | 6 class (re-scope 2026-12-01 từ 8c — bớt `bus`+`boat`, **giữ `person`**): `person, soldier, car, motorcycle, truck, military_vehicle` — **gộp tất cả xe quân sự thành 1 class** (không phân tank/IFV/pháo), **loại máy bay**, **phân biệt người thường/lính**. Dataset **đặc thù UAV** (yêu cầu giảng viên 2026-10-16): MVRSD (góc drone/satellite, gộp label) + **VisDrone** (ảnh drone: person + 3 xe) + footage UAV thật tự quay (khi UAV về — gold standard, đồng thời là nguồn `soldier` B9); **tham số thu (độ cao, tốc độ, FOV) ghi vào báo cáo**; server multi-GPU; **pin version ultralytics server=laptop** | AC7 |
 | S6 | **Demo UAV (i1 Pro / Mini 2, 360P+)** | Video source abstraction (webcam / RTSP / UVC / file / **mirror window — AirPlay iPhone**); hiệu chỉnh YOLO cho input 360P; chạy demo end-to-end bằng UAV thật | AC8 |
 | S7 | **Kênh câu chữ (template + SLM optional)** | template f-string = **chính** (0ms, 0 VRAM, luôn hoạt động); SLM qwen2.5:3b Ollama = optional qua `--slm` (cảnh báo tiếng Việt ≤12 từ, advisory chỉ cho C2) — **không** vào vòng lặp thời gian thực | AC10 |
@@ -137,12 +137,12 @@ xuống/tilt trước, target cách 10–50m ≈ 20–60 px.
 
 | Rủi ro | Mitigation |
 |--------|------------|
-| **FOV/alt thực + DJI Virtual Port của Mini 2 chưa verify** (input tam giác phân GPS + tuần tra) — *downlink đã rõ 23/10: WiFi → app phone → mirror (sửa 19/11: **AirPlay** — iPhone là iOS)* | i1 Pro bay thử ngay (chim tập + test AirPlay); Mini 2: verify khi về tay (trước W9); W1–W6 build sim-first |
+| **FOV/alt/pitch thực của Mini 2 chưa đo** (input tam giác phân GPS) — *downlink đã rõ: RC-N1 → cáp USB → DJI Fly → **AirPlay** (sửa 19/11 — iPhone là iOS)* | **FOV phải đo qua window UxPlay trên laptop** (đường mirror thật) chứ không phải trong app DJI Fly — nếu không `--cam-fov` không khớp pixel YOLO thấy → distance lệch hệ thống (`network-setup.md` §7.3). σpitch 3° → p90 range ~30% → bắt buộc đọc gimbal pitch. Sim-first tới khi có số (B1) |
+| ~~UAV không hỗ trợ MAVLink/GCS~~ **→ ĐÃ XÁC NHẬN (04/12): Mini 2 không MAVLink** | DJI không dùng MAVLink (MAVLink Inspector: *"DJI aircraft do not use MAVLink and are not supported"*) + DJI Mobile SDK không hỗ trợ Mini 2 → **variant A loại hẳn**. S4 = bay tay theo route gợi ý + FOV + HUD chỉ hướng — vẫn đạt AC6 (sim + bay thật) |
 | Chất lượng detection trên 360P (người 20m chỉ ~40–60 px) | Chạy model hiện tại trên frame 360P mẫu ở tuần 1; hiệu chỉnh input size/NMS ở M3 |
 | MVRSD tải qua Baidu — server có thể không truy cập | Verify tuần 3; fallback: AMAD/InvictusRex (GitHub release) |
 | Fine-tune 6 class degrade detection COCO cũ | Fine-tune trên heretic-6c; AC7 yêu cầu mAP COCO không giảm >5% |
 | AirPlay-over-WiFi là **critical path** (video + telemetry cùng mạng); hotspot Windows chỉ 2.4GHz + hay drop client khi mang tải | W5d5 bench chất lượng mạng (fps ổn định, packet loss, tải đồng thời); ép OcuSync 5.8GHz tách băng tần; fallback: router có sẵn làm AP 5GHz / replay video 360P qua file (PDR §7) |
-| UAV không hỗ trợ MAVLink/GCS | S4 fallback: bay tay theo route gợi ý trên map + FOV + HUD chỉ hướng cho follow — vẫn đạt AC6 (sim + bay thật) |
 | VisDrone license / tham số thu chưa verify | Verify license + độ cao thu ở W3; fallback: MVRSD + footage tự quay (ghi trade-off trong báo cáo) |
 | **alt/FOV của UAV được cấp chưa biết** (input tam giác phân GPS) | B1: đo khi UAV về (bay 30m, marker 10m, đếm pixel) + verify alt; sim nominal h=30m, FOV 60° tới đó; re-verify trước W9 |
 | Object-height anchor: người ngồi/đằng người (box ngắn) → over-estimate | `box_h < 8px` → fallback scale 0.05; bảng kích thước theo class; W7 GPS là model chính, anchor là cầu nối + fallback |
@@ -150,9 +150,10 @@ xuống/tilt trước, target cách 10–50m ≈ 20–60 px.
 
 ## 10. Câu hỏi mở (chưa giải quyết)
 
-1. **Downlink video** — ĐÃ RÕ (23/10): i1 Pro + Mini 2 đều **WiFi → app phone** → bridge **AirPlay → laptop (iPhone, sửa 19/11 — scrcp Android-only)** (chốt M3).
-2. **DJI Virtual Port** (Mini 2) có GOTO/waypoint ổn định không (tuần tra tự động)? → verify khi nhận máy; fallback bay tay theo route gợi ý.
-3. Có sẵn **SIM 4G/data** nào không (nếu không → chỉ dùng WiFi riêng)?
-4. Module rung (haptic) có được cấp thêm sau này không?
-5. **Nguồn ảnh class `soldier`** (B9) — **đã có 2 nguồn cụ thể (user tìm 26/10): Mendeley ~8k + Roboflow ~4.8k** → verify W3d3 (license + spot-check label + tham số thu) trước train W4; footage i1 Pro tự quay = bonus domain-adapt.
-6. Alt + góc gimbal — Mini 2: **có áp kế + đọc góc gimbal trong app** (23/10) → input tam giác phân GPS (W7); verify số liệu thực khi nhận máy.
+1. **Downlink video** — ĐÃ RÕ: i1 Pro = **WiFi → app phone**; Mini 2 = **OcuSync → RC-N1 → cáp USB → DJI Fly** (sửa 04/12 — trước đây ghi "WiFi → app phone" cho cả hai, sai vì RC-N1 không phát WiFi). Cả hai → bridge **AirPlay → laptop (iPhone, sửa 19/11 — scrcp Android-only)**. Chi tiết + 5 mục chưa verify: `network-setup.md` PART 7.
+2. ~~**DJI Virtual Port** (Mini 2) có GOTO/waypoint ổn định không?~~ **ĐÃ ĐÓNG 04/12 = KHÔNG.** DJI không dùng MAVLink + Mobile SDK không hỗ trợ Mini 2 → **variant A (upload mission tự động) loại**, chỉ làm variant B (bay tay theo route gợi ý + HUD chỉ hướng). Chi tiết `network-setup.md` §7.6.
+3. **Telemetry UAV (lat/lon/alt) đi đường nào?** (mới 04/12) — AirPlay chỉ mang **video**; node `uav` cần UDP 8888. Ba phương án đang mở: **T1** sender giả trên laptop (0đ, demo được nhưng không phải GPS thật) / **T2** ESP32+NEO-6M gắn lên Mini 2 (thật nhưng +25g → **vượt 250g phải đăng ký**) / **T3** OCR số telemetry từ hình (thật, fragile). Xem `network-setup.md` §7.5.
+4. Có sẵn **SIM 4G/data** nào không (nếu không → chỉ dùng WiFi riêng)?
+5. Module rung (haptic) có được cấp thêm sau này không?
+6. **Nguồn ảnh class `soldier`** (B9) — **đã có 2 nguồn cụ thể (user tìm 26/10): Mendeley ~8k + Roboflow ~4.8k** → verify W3d3 (license + spot-check label + tham số thu) trước train W4; footage i1 Pro tự quay = bonus domain-adapt.
+7. Alt + gimbal pitch + FOV thực — Mini 2: **có áp kế + đọc góc gimbal trong app** (23/10) → input tam giác phân GPS (W7). **Bắt buộc đo FOV qua đường mirror** (§9, `network-setup.md` §7.3); verify số thực trước W9.
