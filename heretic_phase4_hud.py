@@ -264,9 +264,9 @@ def main():
     print("🔥 [HERETIC C - PHASE 4] HUD san sang. Bam 'q' de thoat.")
 
     yolo_device = "cpu" if args.cpu else (0 if torch.cuda.is_available() else "cpu")
-    # FP16 (half) chi chay tren GPU - bat khi --fp16 + co CUDA (CPU thi vo nghia)
-    use_half = bool(args.fp16 and not args.cpu and torch.cuda.is_available())
-    if use_half:
+    # FP16 chi chay tren GPU - bat khi --fp16 + co CUDA (CPU thi vo nghia)
+    yolo_quantize = 16 if (args.fp16 and not args.cpu and torch.cuda.is_available()) else None
+    if yolo_quantize == 16:
         print("[INFO] FP16 (half precision) da bat - tang FPS tren GPU")
     flash_left = 0
     cx = cy = None  # lay tu khung dau tien → hoat dong voi moi resolution
@@ -279,7 +279,8 @@ def main():
             h, w = frame.shape[:2]
             cx, cy = w // 2, h // 2
         results = model.track(frame, persist=True, tracker="bytetrack.yaml",
-                              stream=False, verbose=False, device=yolo_device, half=use_half)
+                              stream=False, verbose=False, device=yolo_device,
+                              quantize=yolo_quantize)
         tactical = build_tactical_data(results, cx, cy, PIXEL_TO_METER, model.names,
                                        friendly_fn, tracker=tracker, ts=time.time())
         tracker.prune()

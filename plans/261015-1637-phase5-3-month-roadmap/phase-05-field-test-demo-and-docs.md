@@ -3,7 +3,7 @@ phase: 5
 title: "Field test + stress + demo E2E 10 phút + tài liệu đồ án (M5)"
 status: pending
 priority: P1
-effort: "4w"
+effort: "6w"
 dependencies: [phase-04]
 ---
 
@@ -11,9 +11,10 @@ dependencies: [phase-04]
 
 ## Overview
 
-W9–W12: field test 1 với UAV được cấp (5 kịch bản), stress test VRAM/link/latency + fix,
+W9–W14: field test 1 với UAV được cấp (5 kịch bản), stress test VRAM/link/latency + fix,
 2 buổi rehearsal + 1 lượt demo end-to-end 10 phút không interrupt (AC11), cập nhật
-`docs/` + báo cáo đồ án, W12 là buffer.
+`docs/` + báo cáo đồ án. W12–W13 là buffer (nới theo hạn chót mới), **W14 tổng kết/nộp —
+hạn chót cứng 21/01/2027 (T5), user chốt 04/12/2026**.
 
 ## Requirements
 
@@ -35,8 +36,8 @@ Không component mới — layer test/verify trên hệ đã tích hợp (Phase 
 Field test (W9)          Stress (W10)              Demo (W11)             Docs (W12)
 5 kịch bản ngoài field →  nvidia-smi -l 1 30s   →  kịch bản PDR §7      →  docs/ cập nhật
 ghi log + video HUD      OOM → --cpu recover    2 rehearsal + 1 chính   →  báo cáo đồ án
-issue triage → fix       5× cắt/ghép link       record 10 phút          →  buffer W12
-                         SLM latency log        re-verify AC1–AC11
+issue triage → fix       5× cắt/ghép link       record 10 phút          →  buffer W12–W13
+                         SLM latency log        re-verify AC1–AC11      →  W14 nộp (hạn 21/01)
 ```
 
 Field test checklist: `docs/field-test-checklist.md` (mới) — 5 kịch bản, cột observe/expect/actual.

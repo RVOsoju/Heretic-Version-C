@@ -1,9 +1,9 @@
 ---
 title: "Heretic C Phase 5 - 3-month roadmap (no budget, WiFi private, 360P UAV)"
-description: "Lộ trình 12 tuần cho đồ án Heretic C: tracking + YOLO 8 class + mạng riêng + UAV 360P + demo E2E, ngân sách 0 đồng mua mới."
+description: "Lộ trình 14 tuần (hạn chót cứng 21/01/2027) cho đồ án Heretic C: tracking + YOLO 6 class + mạng riêng + UAV 360P + demo E2E, ngân sách 0 đồng mua mới."
 status: in-progress
 priority: P1
-effort: "12w"
+effort: "14w"
 branch: "main"
 tags: [roadmap, phase5, 3-month, no-budget, uav, vpn, yolo]
 blockedBy: []
@@ -13,11 +13,12 @@ createdBy: "ck:plan"
 source: skill
 ---
 
-# Heretic C Phase 5 — Lộ trình 3 tháng (12 tuần)
+# Heretic C Phase 5 — Lộ trình 14 tuần (hạn chót cứng 21/01/2027)
 
 ## Overview
 
-Kế hoạch thực thi Phase 5 (definition of done của đồ án) trong đúng 12 tuần, ngân sách 0 đồng:
+Kế hoạch thực thi Phase 5 (definition of done của đồ án) trong 14 tuần — **hạn chót cứng
+21/01/2027 (T5): phải xong TẤT CẢ** (user chốt 04/12) — ngân sách 0 đồng:
 chỉ dùng laptop TUF F15 (runtime), server 4× RTX 5000 Ada (fine-tune), UAV demo:
 **i1 Pro** (mini drone 360–480P, WiFi → app phone — chim tập, đã có tay 23/10) +
 **DJI Mini 2** (249g, GPS + áp kế + gimbal 4K — demo chính, user mua riêng, chưa có).
@@ -28,7 +29,7 @@ Nguồn scope: `docs/project-overview-pdr.md` (S1–S7, AC1–AC11).
 không thermal. TelemetryFeed interface (UDP 8888, JSON `{id,lat,lon,t}`) giữ nguyên
 (+ trường `alt` optional từ W7 cho tam giác phân GPS — feed không đổi).
 
-## 12-week roadmap
+## 14-week roadmap
 
 | Tuần | Ngày | Deliverable | Verify |
 |------|------|-------------|--------|
@@ -44,6 +45,8 @@ không thermal. TelemetryFeed interface (UDP 8888, JSON `{id,lat,lon,t}`) giữ 
 | **W10** | 21/12–27/12 | Stress: VRAM 4GB, link loss, latency + fix | AC9: <3.8GB/30s, OOM → `--cpu` khởi động lại OK; 5 vòng cắt/ghép link ≤5s |
 | **W11** | 28/12–03/01 | Demo end-to-end 10 phút (kịch bản PDR §7) + 2 buổi rehearsal | AC11: 1 lượt chạy không interrupt, có ghi hình; re-verify AC1–AC11 |
 | **W12** | 04/01–10/01 | Tài liệu đồ án (cập nhật `docs/`, báo cáo cuối) + buffer | `docs/` đồng bộ (deployment + mạng riêng, PDR status, BOM status); báo cáo đồ án đủ bảng kết quả AC1–AC11 |
+| **W13** | 11/01–17/01 | **Buffer dự phòng (nới từ hạn cũ 10/01 → 21/01/2027):** re-run field test nếu còn issue critical; thêm rehearsal; fix nốt minor | Mọi issue critical W9–W12 đã đóng; demo chạy lại sạch 1 lượt |
+| **W14** | 18/01–**21/01** | **Tổng kết cuối — HẠN CHÓT CỨNG 21/01/2027 (T5):** nộp báo cáo đồ án + `docs/` chốt version + rehearsal tổng | ✅ **Dự án hoàn tất:** AC1–AC11 xanh, báo cáo nộp đúng hạn |
 
 **Ngoài plan (11/16–18):** TensorRT export script (engine build + FPS test = phía laptop, user) ·
 minimap radar heading-up + `--heading` (độ la bàn) + mũi tên N — sẵn chờ module GY-85 (user mua;
@@ -446,3 +449,22 @@ valid; 6c là follow-up re-scope, không làm lại W4) · GPU: cần **2** cho 
 **Còn mở:** **P2** 2 train (yolo26s-6c + yolo11s-6c, 100ep) + bảng so (mAP50+FPS+params) —
 **chờ GPU cấp phép** (user đang đi xin) · P3 data top-up truck/moto (optional; quyết 01/12:
 train as-is trước, top-up chỉ nếu P2 per-class mAP thật sự yếu) · kỳ vọng mAP 6c ~0.66.
+
+### Session 15 — 2026-12-04 (hạn chót cứng 21/01/2027 + model W9 = 26s-1280)
+
+**Bối cảnh:** (1) P2 hoàn tất sớm hơn dự kiến — 26s-6c @640 và @1280 đều train xong 100ep
+trước W9 (14/12); (2) user chốt hạn chót dự án.
+**Kết quả P2 (validate best.pt, 3041 ảnh val):** 26s-1280 **mAP50 0.763 / 50-95 0.489** vs
+26s-640 0.649/0.397 vs 11s-640 0.642/0.394 — cả 7 lớp tăng khi lên 1280; **soldier R 0.908**
+(tốt nhất mọi model, giảm nguy cơ bỏ sót lính → person). FPS laptop đo 03/12: **30–35 FPS @1280 FP16**
+(`quantize=16` = thay thế `half` deprecated, verify FP16 thật) → AC8 ≥15 vượt gấp đôi.
+Chi tiết: `plans/reports/model-comparison-261204-1548-640-vs-1280-w9-report.md`.
+**Decision (user chốt 04/12):**
+- **Hạn chót cứng = 21/01/2027 (T5): xong TẤT CẢ** — lộ trình 12 tuần → **14 tuần**: thêm
+  **W13 (11/01–17/01) buffer** + **W14 (18/01–21/01) tổng kết/nộp**. W1–W12 giữ nguyên ngày.
+- **Model W9 field test = `weights/yolo26s-military-6c-1280.pt`** (best epoch 55).
+**Impact:** plan.md (title, overview, bảng W13/W14, session này) · PDR §8 (M5 → tuần 9–14,
+hạn chót) · supervisor-briefing (6 chỗ "12 tuần" → 14 tuần + hạn chót) · phase-05 (W13/W14).
+**Còn mở:** re-test FPS laptop với best.pt chính thức (tối 04/12, user) · Mini 2 về tay trước
+W9 + B1/B2 (đo FOV/alt, verify virtual port — việc user) · commit weight mới + deletion
+epoch41 + edit `heretic_phase4_hud.py`.

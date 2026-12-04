@@ -120,7 +120,7 @@ xuống/tilt trước, target cách 10–50m ≈ 20–60 px.
 7. Cắt mạng node telemetry (tắt WiFi node) → HUD chuyển local mode sau 5s, không crash.
 8. (Bay thật) UAV đổi waypoint / GOTO mục tiêu, FOV di chuyển theo.
 
-## 8. Ngân sách & mốc thời gian (3 tháng = 12 tuần)
+## 8. Ngân sách & mốc thời gian (14 tuần, hạn chót cứng 21/01/2027)
 
 **Ngân sách: 0 VND mua mới** — dùng laptop + server dev + UAV được cấp.
 (Các hạng mục 2026-10-07 cũ — LoRa, E88 Pro, module rung — đã loại/blocked.)
@@ -130,7 +130,8 @@ xuống/tilt trước, target cách 10–50m ≈ 20–60 px.
 - M2 (tuần 3–4) fine-tune MVRSD + VisDrone (góc UAV) trên server → AC7
 - M3 (tuần 5–6) mạng riêng (hotspot + UDP) + link loss + video AirPlay + camera 360P → AC5, AC8 (nửa)
 - M4 (tuần 7–8) FOV/patrol + tích hợp full + degradation modes → AC6, AC8
-- M5 (tuần 9–12) field test + demo E2E + tài liệu đồ án + buffer → AC9–AC11
+- M5 (tuần 9–14) field test + demo E2E + tài liệu đồ án + buffer → AC9–AC11;
+  **hạn chót cứng 21/01/2027 (T5)** — W13 buffer, W14 tổng kết/nộp (user chốt 04/12/2026)
 
 ## 9. Rủi ro chính
 

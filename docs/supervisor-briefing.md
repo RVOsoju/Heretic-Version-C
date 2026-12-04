@@ -1,6 +1,6 @@
 # Heretic Version C — Báo Cáo Trình Bày Cho Giảng Viên Hướng Dẫn
 
-**Ngày:** 2026-10-12 · **Cập nhật:** 2026-11-30 (UAV demo chính đổi **Mini 2 SE → Mini 2** — Mini 2 SE hết hàng; cùng 249g/GPS/áp kế/gimbal/OcuSync 2.0, camera 4K thay 1080P — không đổi pipeline 360P) · 2026-10-26 (W2 xong → **M1 done**: object-height anchor (sim 30m: sai 1.2–1.3%), flash HUD 100ms (AC4), AC1 re-ID 0.0%/150 khung, AC2 vận tốc 1.2%, AC3 1 cảnh báo/ngưỡng) · 2026-10-23 (UAV demo: **i1 Pro** đã có (chim tập) + **DJI Mini 2** (demo chính — GPS + áp kế + gimbal 4K, user mua riêng); downlink = WiFi → app phone → scrcp; W7 tam giác phân GPS giữ nguyên) · 2026-10-19 (kênh câu chữ: **template là chính** (0ms, 0 VRAM)
+**Ngày:** 2026-10-12 · **Cập nhật:** 2026-12-04 (**hạn chót cứng 21/01/2027** — lộ trình 12→**14 tuần**: W13 buffer + W14 tổng kết/nộp; model W9 = **26s-6c @1280** mAP50 **0.763**, soldier R **0.908**, FPS laptop **30–35 @1280 FP16** → AC8 vượt gấp đôi) · 2026-11-30 (UAV demo chính đổi **Mini 2 SE → Mini 2** — Mini 2 SE hết hàng; cùng 249g/GPS/áp kế/gimbal/OcuSync 2.0, camera 4K thay 1080P — không đổi pipeline 360P) · 2026-10-26 (W2 xong → **M1 done**: object-height anchor (sim 30m: sai 1.2–1.3%), flash HUD 100ms (AC4), AC1 re-ID 0.0%/150 khung, AC2 vận tốc 1.2%, AC3 1 cảnh báo/ngưỡng) · 2026-10-23 (UAV demo: **i1 Pro** đã có (chim tập) + **DJI Mini 2** (demo chính — GPS + áp kế + gimbal 4K, user mua riêng); downlink = WiFi → app phone → scrcp; W7 tam giác phân GPS giữ nguyên) · 2026-10-19 (kênh câu chữ: **template là chính** (0ms, 0 VRAM)
 + **SLM optional** `--slm` — không phụ thuộc Ollama, giải phóng ~2GB VRAM) · 2026-10-16 (feedback
 giảng viên: dataset góc UAV + UAV theo dõi mục tiêu + FOV indicator + **khoảng cách target→lính
 = tam giác phân GPS** — UAV bay vòng quanh lính, không bay trên đầu — mục §3) · 2026-10-15
@@ -8,7 +8,7 @@ giảng viên: dataset góc UAV + UAV theo dõi mục tiêu + FOV indicator + **
 haptic blocked → flash HUD; 6 class (re-scope 12/2026); plan 12 tuần)
 **Thời lượng dự kiến:** 10–15 phút
 **Tài liệu chi tiết đi kèm:** `project-overview-pdr.md` (scope + tiêu chuẩn nghiệm thu) ·
-`plans/261015-1637-phase5-3-month-roadmap/plan.md` (plan 12 tuần, register điểm mù B1–B9)
+`plans/261015-1637-phase5-3-month-roadmap/plan.md` (plan 14 tuần — hạn chót cứng 21/01/2027, register điểm mù B1–B9)
 
 ---
 
@@ -27,7 +27,7 @@ UAV bay quanh vị trí người được bảo vệ và **bay theo mục tiêu 
 ## 2. Target & scope (tóm tắt — chi tiết trong PDR)
 
 - **Mục đích:** demo/đồ án đạt **70–80% sát thực tế chiến trường**.
-- **Definition of done = Phase 5 (12 tuần):** tracking (track ID ổn định, tốc độ tiếp cận,
+- **Definition of done = Phase 5 (14 tuần, hạn chót cứng 21/01/2027):** tracking (track ID ổn định, tốc độ tiếp cận,
   cảnh báo target gần nhất) + cảnh báo im lặng (flash) + mạng riêng VPN + UAV tuần tra có
   vùng phủ + **follow target + FOV indicator** +
   YOLO 6 class (re-scope 2026-12-01 từ 8c): `person, soldier, car, motorcycle, truck,
@@ -120,7 +120,7 @@ chưa có module rung — đây chính là các mục Phase 5.
 Lưu lượng hệ thống rất nhỏ (~30 byte/s/node) → mạng riêng WiFi/4G + WireGuard **đủ**,
 không cần hạ tầng riêng.
 
-## 6. Kế hoạch & ngân sách (Phase 5 — 12 tuần, chi tiết trong `plans/`)
+## 6. Kế hoạch & ngân sách (Phase 5 — 14 tuần, hạn chót cứng 21/01/2027, chi tiết trong `plans/`)
 
 | Mốc | Tuần | Nội dung |
 |-----|------|----------|
@@ -128,7 +128,7 @@ không cần hạ tầng riêng.
 | M2 | W3–W4 | Fine-tune YOLO 6 class MVRSD, multi-GPU, pin version (AC7) — song song M1 |
 | M3 | W5–W6 | Mạng riêng WiFi/4G + WireGuard (bench 2 node) + camera 360P (AC5, nửa AC8) |
 | M4 | W7–W8 | Cone FOV + **follow target** + FOV indicator + **tam giác phân GPS** (khoảng cách ±10–15%) + tuần tra + tích hợp full 3 chế độ degradation (AC6, AC8) |
-| M5 | W9–W12 | Field test + stress + demo E2E 10 phút + tài liệu (AC9–AC11, W12 buffer) |
+| M5 | W9–W14 | Field test + stress + demo E2E 10 phút + tài liệu (AC9–AC11; W12–W13 buffer, W14 tổng kết — **nộp trước hạn chót cứng 21/01/2027**) |
 
 **Ngân sách: 0 VND mua mới** — dùng laptop TUF F15 + server dev 4× RTX 5000 Ada +
 UAV được cấp. Phần cứng mới (haptic, ESP32 node, thermal) chỉ khi được cấp/tài trợ.
@@ -149,7 +149,7 @@ truy cập Baidu (B5 → W3d1); 360P chất lượng (B6 → W1 bước 1, retes
 
 ## 8. Câu hỏi cần ý kiến giảng viên
 
-1. Plan 12 tuần + register điểm mù B1–B9 (mỗi điểm mù có deadline) — đã đủ rõ để theo dõi
+1. Plan 14 tuần (hạn chót cứng 21/01/2027) + register điểm mù B1–B9 (mỗi điểm mù có deadline) — đã đủ rõ để theo dõi
    tiến độ tuần này qua tuần khác chưa?
 2. 6 class (re-scope 12/2026: `person, soldier` + 3 xe thường + `military_vehicle` gộp, bớt bus/boat) với dataset góc UAV
    (MVRSD drone + **VisDrone** + footage UAV tự quay, tham số thu độ cao 30–50m / 3–5 m/s
@@ -164,7 +164,7 @@ truy cập Baidu (B5 → W3d1); 360P chất lượng (B6 → W1 bước 1, retes
 | File | Nội dung |
 |------|----------|
 | `project-overview-pdr.md` | Target, scope IN/OUT, 11 acceptance criteria, mốc, rủi ro |
-| `plans/261015-1637-phase5-3-month-roadmap/` | Plan 12 tuần (5 phase) + register điểm mù B1–B9 + validation log |
+| `plans/261015-1637-phase5-3-month-roadmap/` | Plan 14 tuần (5 phase, hạn chót 21/01/2027) + register điểm mù B1–B9 + validation log |
 | `battlefield-realism-architecture-report.md` | Phân tích gap 8 điểm, kiến trúc edge-first, 3 tier nâng cấp |
 | `hardware-bom.md` | BOM chi tiết 3 node, spec firmware ESP32 |
 | `laptop-deployment-guide.md` | Cài đặt + các bước kiểm thử trên laptop TUF F15 (Windows 11) |
