@@ -148,7 +148,7 @@ Chế độ (heretic_phase4_hud.py):
 - [ ] Bay thật (nếu bay được): cone lệch hướng bay thực <45° — **AC6** (real)
 - [ ] `python test_degradation_modes.py` PASS: FULL→POS-ONLY→LOCAL, mỗi chuyển ≤5s, không crash — **AC5/AC8**
 - [ ] Chạy tích hợp 10 phút: ≥15fps, không crash, badge chế độ hiện — **AC8**
-- [ ] `git diff tactical_telemetry_feed.py` rỗng — ràng buộc interface
+- [ ] `git diff tactical_telemetry_feed.py` **additive-only** (~8 dòng: optional field `alt/hdg/pitch` + `extra()`; `fresh()`/`relative_positions()`/TTL không đổi ký nghĩa) — ràng buộc interface (nới 04/12: roadmap W7 yêu cầu `alt` vào payload)
 
 ## Risk Assessment
 

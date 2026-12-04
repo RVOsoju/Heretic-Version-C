@@ -468,3 +468,21 @@ hạn chót) · supervisor-briefing (6 chỗ "12 tuần" → 14 tuần + hạn c
 **Còn mở:** re-test FPS laptop với best.pt chính thức (tối 04/12, user) · Mini 2 về tay trước
 W9 + B1/B2 (đo FOV/alt, verify virtual port — việc user) · commit weight mới + deletion
 epoch41 + edit `heretic_phase4_hud.py`.
+
+### Session 16 — 2026-12-04 (Mini 2 về tay; khởi động code W7)
+
+**Bối cảnh:** Mini 2 (UAV demo chính) đã về tay user → gate B1–B3 mở (deadline register
+"Khi Mini 2 về tay + 1 tuần" → làm ngay cuois tuần 04–06/12, trước W9 14/12).
+**Kết quả/quyết định:**
+- Node phần cứng (3× ESP32+NEO-6M, GY-85, HMC5883) **chưa mua — user đặt 04/12** → W8 tích
+  hợp dùng GPS sim (`udp_position_sender.py` / `--soldier-gps`); node thật chỉ cần cho W9.
+- **User chốt: code W7 ngay** (không chờ số B1): `tactical_geolocation.py` (tam giác phân GPS
+  + `alt` optional vào payload UDP 8888, nominal h=30m/FOV 60° tới khi có số B1) · radar blip
+  địch (track_id) + đồng đội (node-id) + EMA + afterglow 2–3s · **follow variant B** (route gợi
+  ý + HUD chỉ hướng — variant A chờ verify B2) · badge text trong/ngoài tầm nhìn. Sim-first,
+  không phụ thuộc drone thật. Plan W7 = `plans/261204-1611-w7-geolocation-radar-follow/`
+  (6 phase, ~18h; 8 OQ đã chốt 04/12 — user chốt closed-loop follow P2 + tạo README.md).
+**Việc user cuối tuần (drone trong tay):** B1 bay đo FOV/alt (30m, 2 điểm cách 10m, đếm pixel,
+đọc gimbal pitch) · B2 verify DJI Virtual Port (QGroundControl) → chốt variant A/B · B3 GPS
+lock + áp kế · giấy phép bay (node >250g → đăng ký).
+**Còn mở:** plan W7 → implement (session này) · số B1 → defaults geolocation · B2 → variant A.
