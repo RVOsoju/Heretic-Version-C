@@ -3,7 +3,7 @@ title: "W7 — GPS triangulation + radar blips + FOV badge + follow (variant B)"
 description: "Ke hoach cap file cho khoi W7: tactical_geolocation.py (tam giac phan GPS), blip radar EMA + afterglow, badge trong/ngoai tam nhinh, follow variant B (sim closed-loop), khong MAVLink."
 status: in-progress
 priority: P1
-effort: 18h
+effort: 18.5h
 branch: main
 tags: [w7, geolocation, radar, blips, fov-badge, follow-mode, uav-sim, ac6]
 created: 2026-12-04
@@ -29,7 +29,7 @@ Spec goc (authoritative): `../261015-1637-phase5-3-month-roadmap/phase-04-fov-pa
 | 02 | [UDP alt + HUD wiring + modularize](./phase-02-telemetry-alt-and-hud-wiring.md) | `tactical_telemetry_feed.py`, `heretic_phase4_hud.py`, `udp_position_sender.py`, `tactical_targets.py`*, `test_telemetry_chain.py`, `docs/hardware-bom.md` | 4h | 01 |
 | 03 | [Radar blips EMA + afterglow](./phase-03-radar-blips-ema-afterglow.md) | `tactical_radar_blips.py`*, `tactical_hud_renderer.py`, `test_radar_blips.py`* | 3.5h | 02 |
 | 04 | [FOV badge + follow guidance](./phase-04-fov-badge-and-follow-guidance.md) | `tactical_hud_badges.py`*, `tactical_hud_renderer.py` | 2h | 01,03 |
-| 05 | [UAV patrol sim + follow variant B](./phase-05-uav-patrol-sim-and-follow.md) | `uav_route.py`*, `uav_patrol_sim.py`*, `tactical_sim_scene.py`* | 4h | 02,04 |
+| 05 | [UAV patrol sim + follow variant B](./phase-05-uav-patrol-sim-and-follow.md) | `uav_route.py`*, `uav_patrol_sim.py`*, `tactical_sim_scene.py`*, `tactical_targets.py`, `test_telemetry_chain.py` | 4.5h | 02,04 |
 | 06 | [Integration verify + docs](./phase-06-integration-verify-and-docs.md) | `docs/laptop-deployment-guide.md`, roadmap `plan.md`, `docs/journals/`, `.gitignore` | 1.5h | all |
 
 **01→02→03→04→05→06 tuan tu** (02–05 sua `heretic_phase4_hud.py`; 03/04 sua `tactical_hud_renderer.py`) → khong song song cung file; chi 01 (thuan toan) lam truoc duoc. 1 commit/phase → rollback `git revert` doc le. Test matrix day du: phase 06 ("Ma tran test").
@@ -45,6 +45,22 @@ default `--model` 6c), `tactical_targets.py` (bo `uav_frac`), `test_telemetry_ch
 `sim_hud_*.png`. **He qua:** commit 03 khong con revert doc lap nua — no dung chung mot
 commit voi default weight + dong ho sim. Chap nhan, vi 6 quyet dinh do lien quan
 cheo nhau (M-5 lam M-10 vo nghia; M-2 va M-2b phai chung cung mot schema).
+
+**Phat sinh tu quyet dinh 07/12 lan 2 — hai muc khong thuoc phase 03.** User hoi day du noi
+dung M-10 + anh huong `--uav-node` truoc khi chot.
+
+1. **M-10 (ty le cham UAV +13.6%) → XOA luôn, khong hai sang P04.** M-5 da xoa cham co loi,
+   va co che gay loi (hai quy uoc px/m khac nhau cho cung mot y "100 m = meo map") da mat ve
+   mat cau truc: codebase chi con **mot** diem quy doi px/m duy nhat trong `draw_minimap`.
+   Sua 1 dong se doi toa do moi khung hinh — tra chi phi do cho mot code path da chet.
+   **Khong ghi viec gi vao P04.**
+2. **`--uav-node` khop hardcode `"uav"` → chuyen sang P05**, khong phai P04. Ly do P04:
+   `phase-04-fov-badge-and-follow-guidance.md:110` khai bao "**khong** doi `draw_minimap`",
+   ma :138/:157/:168 deu bat `wc -l renderer ≤ 200` — renderer dang **dung exact 200 dong**,
+   khong con cho. Ly do P05: `uav_patrol_sim.py` la sender UAV **that** dau tien nen quy uoc
+   node id moi load-bearing. Chi tiet + bang chung `FakeFeed` + buoc 9 + success criterion
+   nam trong `phase-05-*.md`. Do cot Files cua P05 o bang tren co them
+   `tactical_targets.py` + `test_telemetry_chain.py`, effort 4h → 4.5h.
 
 ## Key decisions (so lieu + chi tiet: phase 01–06)
 
@@ -63,7 +79,8 @@ cheo nhau (M-5 lam M-10 vo nghia; M-2 va M-2b phai chung cung mot schema).
 
 Payload cu (khong `alt`) chay 100% (`extra()` → `None` → nominal/fallback); `render_hud` cu van ve dung (`test_telemetry_chain.py:86,130,133` khong sua); gater/SLM/template **khong cham** — chi `distance_m`/`bearing` doi nguon khi `--geo` ON; khong sua `tactical_height_anchor.py`/ `tactical_slm.py`/`tactical_tracker.py`/`tactical_video_source.py`; `test_telemetry_chain_out.png` (dang track, hien sach) phai con **rong** sau refactor renderer.
 
-**Cut line (con 2 ngay 04–06/12)** — P0: phase 01+02+03+04 (AC6 sim: geo + blip + badge) · P1: phase 05 chi `uav_route.py` + `uav_patrol_sim.py` (patrol + route console, bo closed-loop) · P2 (chuyen W8d1): `tactical_sim_scene.py` + est publish + soak 10 phut.
+**Cut line (con 2 ngay 04–06/12)** — P0: phase 01+02+03+04 (AC6 sim: geo + blip + badge) · P1: phase 05 chi `uav_route.py` + `uav_patrol_sim.py` (patrol + route console, bo closed-loop)
+**+ fix `uav_node` (buoc 9, ~4 dong + 1 test — thuoc P1 vi khong thuoc closed-loop)** · P2 (chuyen W8d1): `tactical_sim_scene.py` + est publish + soak 10 phut.
 
 ## OQ — DA CHOT 04/12 (user chot #6/#8; con lai tu quyet theo bang chung, ghi duoi day)
 

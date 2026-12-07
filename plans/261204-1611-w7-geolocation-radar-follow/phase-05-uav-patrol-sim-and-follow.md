@@ -138,6 +138,9 @@
   → **uu tien cach chuyen nay**, giu HUD duoi 230 dong).
 - `test_geolocation.py` — them check `uav_route` (patrol 5 diem/cach deu, standoff, advance,
   follow_ready) + round-trip `ground_to_pixel` ↔ `pixel_to_ground` trong scenario sim.
+- `tactical_targets.py` — them tham so `uav_node` cho `minimap_units_from_feed` (buoc 9).
+  Day la phase dau tien co mot **sender UAV that**, nen quy uoc node id moi load-bearing.
+- `test_telemetry_chain.py` — them check doi ten node UAV (bo hardcode `"uav"`).
 - `docs/laptop-deployment-guide.md` — phase 06 (khong o day).
 
 **Delete** — khong. (`make_sim_frame` + thang 16 buoc cu giu nguyen.)
@@ -167,6 +170,38 @@
    (a) PNG co blip + badge + follow line; (b) badge doi trang thai; (c) khoang cach
    UAV→target giam khi follow, tro ve route khi het target; (d) log geolocation:
    median |dist_est − dist_gt| / dist_gt < 15%.
+9. **Truyen `uav_node` thay vi hardcode `"uav"`** — user chot 07/12; bang chung day du o
+   `phase-03-radar-blips-ema-afterglow.md`, muc *"Hai phat hien moi"* (b).
+
+   Hai noi suy ra **cùng một node id tu hai nguon khac nhau**:
+   - `tactical_targets.py:132` — `rel.pop("uav", None)`, **hardcode**.
+   - `heretic_phase4_hud.py:204,278` — `build_uav_pose(feed, args, args.uav_node, ...)` doc
+     CLI (`--uav-node`, default `"uav"` tại `:118`).
+
+   → Chay `--uav-node X` voi X ≠ `"uav"` thi node X khong bi pop, va **hien thanh mot blip
+   dong minh xanh** tren radar. Da verify bang `FakeFeed` (UAV +30 m Dong / +20 m Bac,
+   `ally-1` −5 m): node `"uav"` → 1 blip dung; node `"mini2"` hoac `"operator"` → 2 blip.
+
+   Viec can lam (~4 dong + 1 test):
+   1. `minimap_units_from_feed(feed, soldier_latlon, uav_node="uav")` + `rel.pop(uav_node, None)`.
+      Default `"uav"` giu hanh vi cu 100% — cùng với `docs/network-setup.md:407` (option T1
+      chay `--id uav`) va so do UDP o muc Architecture tren, ca ba deu da dung `"uav"`.
+   2. Hai loi goi truyen `uav_node=args.uav_node`: `heretic_phase4_hud.py:214` va `:294`.
+      **Chi chu**: 2 dong so do la `:214`/`:294`, khong phai `:204`/`:278` (do la
+      `build_uav_pose`) — doc lai file truoc khi sua.
+   3. `test_telemetry_chain.py` (goi tai `:74`): them check doi ten node sang `"mini2"` →
+      van **1** blip dong doi, khong con blip UAV.
+   4. Docstring `tactical_radar_blips.py:112` noi "da loc node `uav`" → doi theo tham so.
+
+   **Bẫy cho chính phase này**: `udp_position_sender.py:51` dat ten la **`--id`** (khong
+   phai `--node`) voi default **`ally-1`**. `uav_patrol_sim.py` phai phat `"id": "uav"` — neu
+   de nguon default, `--uav-node uav` khong bao giờ khớp voi node thuc te va UAV lai thanh
+   blip xanh, lan lan nay voi mot sender that nen kho phat hien hon.
+
+   **Muc do khan cap: thap.** Lo latent (ba nguồn đã thống nhất `"uav"`, khong tai lieu nao
+   ghi `--uav-node X` ≠ `"uav"`) va khong anh huong an toàn — blip chi nam tren minimap,
+   `evaluate_alert` loc `side == "enemy"` tu `tactical` ma UAV khong bao giờ vao `tactical`.
+   Lam no vi phase nay tao ra node id that dau tien.
 
 ## Todo List
 
@@ -182,6 +217,9 @@
 - [ ] `tactical_sim_scene.py`: `frame_and_box(t, pose, w, h)` — `ground_to_pixel` → box 1.7/scale → ve; `None` → khong co target (khong ep box)
 - [ ] `tactical_sim_scene.py`: `publish_estimate(latlon, ip, port)` (1 socket, 2Hz)
 - [ ] `tactical_targets.py`: tach `build_tactical_from_boxes(boxes, ...)` de sim proxy khong fake object YOLO (TODO phase 02)
+- [ ] `tactical_targets.py`: `minimap_units_from_feed(..., uav_node="uav")` + `rel.pop(uav_node, None)`; 2 loi goi HUD (`:214`, `:294`) truyen `args.uav_node`; docstring `tactical_radar_blips.py:112` doi theo
+- [ ] `uav_patrol_sim.py`: payload `"id": "uav"` — KHONG dung default `ally-1` cua `udp_position_sender.py:51`; neu khong, `--uav-node uav` khong bao gio khop va UAV thanh blip xanh
+- [ ] `test_telemetry_chain.py`: check doi ten node (`"mini2"`) van chi 1 blip dong doi
 - [ ] HUD: flags `--sim-seconds --sim-out --sim-save-every --publish-est --sim-point-at-target`
 - [ ] HUD: nhap `--sim-seconds` (mac dinh 0 = thang 16 buoc cu, khong doi)
 - [ ] HUD: PNG dinh ky `--sim-save-every` (ten co timestamp + trang thai alert/quiet)
@@ -201,6 +239,9 @@
 - **AC6 (sim)**: badge FOV **doi** it nhat 1 lan trong buoi chay (bang chung khong hard-code).
 - **AC2 (W7 re-verify)**: `approach_mps` tinh tu distance GPS hop le (so voi GT 1.4 m/s,
   sai < 10% khi target thang hang ve Linh) — ghi so vao journal.
+- **Doi ten node UAV khong doi hanh vi** (buoc 9): `--uav-node mini2` + sender phat
+  `"id": "mini2"` → radar **van** khong con blip UAV, chi con blip dong doi that. Bang chung
+  la `test_telemetry_chain.py`, khong phai nhin bang mat.
 - Thang `--sim` cu (khong `--sim-seconds`): 16/16 khung **giong het** truoc khi sua.
 - 5/5 test script PASS; khong file nao > 200 dong (tru HUD ≤ 230).
 - `git diff --stat` khong co `tactical_slm.py`/`tactical_tracker.py`/`tactical_height_anchor.py`/`tactical_video_source.py`.

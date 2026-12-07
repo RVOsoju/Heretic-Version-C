@@ -333,8 +333,8 @@ don vi huong truc bi ve sai ban kinh **109m** (khong trung vong nao), don vi che
   UAV" nhung comment cu chi mo ta, khong noi vi sao giu. Da bo sung (khong nhac den plan
   artifact), kem hệ quả neu xoa: `uav_frac` thanh tham so chet + 3 loi goi test phai doi.
 
-**Chua sua — can user chot (xem "Cau hoi mo" duoi day):** I-1 (dong ho sim vs PNG),
-M-2 (schema 6c vs 8c, CLAUDE.md stale), M-10 (ty le cham UAV +13.6%, co tu truoc).
+**Da chot het 07/12 (xem "Quyet dinh cua user 07/12" duoi day):** I-1 (dong ho ao + doi 16 PNG),
+M-2 + M-2b (schema 6c + default weight), M-10 (xoa, khong sua gi ca).
 **Giữ theo ly do:** `BLUE_DIM` + nhanh friendly-fading (M-4) la 1 ternary, renderer la ham
 ve thuan tuy net input ma caller gui; bo no = layering chinh sach caller vao renderer, va
 phase 05 (UAV patrol sim) co the can don vi friendly di qua store. **Da them 2 check
@@ -350,7 +350,7 @@ User trả lời cả 7 mục trong một lần. Ghi lại để không hỏi l�
 | 2 | I-1 — blip PNG sim lệch 12–30 m | **Phương án (a)** — clock nhân tạo, đổi cả 16 PNG | `SIM_FRAME_DT_S = 1.0`, `SIM_T0_S = 0.0` trong `heretic_phase4_hud.py`; wall clock chỉ còn đo `--sim-seconds` |
 | 3+4 | M-2 (box "DICH" cho class không alert) + M-2b (default weight) | **Schema 6c** cho cả hai | Renderer nhận `dangerous_targets` từ caller (không import `tactical_slm` — sẽ kéo `requests` vào đường render); class không alert → box xám `CIVILIAN`, nhãn "DAN THUONG". `--model` default → `weights/yolo26s-military-6c-1280.pt` |
 | 5 | M-5 — chấm UAV | **BỎ** (đảo quyết định OQ3 "giữ" ngày 02/12) | Xóa 9 dòng vẽ chấm + nhãn trong `draw_minimap`, xóa hằng `GREEN`; `minimap_units_from_feed` trả list trần (bỏ `uav_frac`) và pop node `uav`; PDR §S4 giờ khớp code |
-| 6 | M-10 — chấm UAV sai tỷ lệ +13.6% | Hoãn sang Phase 04 | **Không còn việc để làm** — M-5 xóa chính cái chấm có lỗi đó. User trả lời hai mục cùng lúc, trước khi biết chúng đụng nhau |
+| 6 | M-10 — chấm UAV sai tỷ lệ +13.6% | **XÓA luôn, không hoãn sang P04** (user chốt lần 2, 07/12) | Không sửa gì. M-5 đã xóa chính cái chấm có lỗi, và cơ chế gây lỗi cũng đã mất về mặt cấu trúc — xem §"M-10: đã xác nhận xóa" bên dưới. **Không ghi việc gì vào phase 04** |
 | 7 | Line ref stale ở phase 04 | Cập nhật trước khi làm P04 | **Chưa làm** — để P04 |
 
 ### Bằng chứng sau khi sửa (đo 07/12, không ước lượng)
@@ -385,16 +385,53 @@ với thanh cảnh báo **rỗng màu xám** — banner mất chữ.)
 `soldier`/`military_vehicle` → lệnh mặc định cũ vẽ box "DICH" cho bus/boat mà không alert,
 đồng thời hai class alert quan trọng nhất không bao giờ fire. Default 6c-1280 đóng cả hai.
 
-### Hai phát hiện mới, không nằm trong 7 mục
+### Hai phát hiện mới, không nằm trong 7 mục — đã chốt 07/12
 
-**a) M-10 trở nên vô nghĩa** — xem bảng trên. Cần user xác nhận là **bỏ luôn**, không hoãn.
+**a) M-10: ĐÃ XÁC NHẬN XÓA.** User hỏi đầy đủ nội dung M-10 + ảnh hưởng của `--uav-node` trước
+khi quyết, rồi chốt "xóa như đề xuất". Không sửa code, không test mới, không đổi khung nào,
+**không ghi việc gì vào phase 04**.
 
-**b) `--uav-node` không khớp với `"uav"` hardcode (có từ trước, CỐ TÌNH không sửa).**
-`minimap_units_from_feed` pop `rel.pop("uav", None)` — hardcode — trong khi
-`build_uav_pose` dùng `args.uav_node`. Chạy `--uav-node X` thì node X **không** bị pop →
-sau M-5 nó hiện thành một **blip đồng minh xanh** trên radar. Thay đổi này không làm tệ
-hơn (trước đó X hiện ra *vừa* là chấm xanh lá *vừa* là blip xanh). Để nguyên vì sửa nó
-kéo một dòng vào diff không liên quan đến yêu cầu của user.
+Lỗi gốc là **hai quy ước tỷ lệ khác nhau cho cùng một ý "100 m = mép map"**:
+
+| Đường | Công thức | UAV ở 100 m vẽ ra |
+|---|---|---|
+| Blip địch/đồng minh — **đúng** | `px_per_m = (s/2 − 12)/WARN_RANGE_M = (100−12)/100 = 0.88` tại `draw_minimap`; vòng 100 m vẽ ở `int(100 × 0.88) = 88` px | 88 px, tự nhất quán |
+| Chấm UAV — **sai** | `minimap_units_from_feed` tính `fx = 0.5 + clamp(uav/WARN_RANGE_M, −1, 1) × 0.5` → 100 m cho `fx = 1.0`; renderer rồi nhân `dx = (fx − 0.5) × s` = `0.5 × 200` | **100 px** = 113.6 m |
+
+100/88 = 1.1364 → **+13.6%**. Chấm UAV nằm ngoài vòng 100 m đúng 12 px ≈ 13.6 m; 50 m thành
+56.8 m. Lỗi chỉ tồn tại trên đường chấm UAV vì đường blip chưa từng nhân với `s`.
+
+**Sao xóa được thay vì sửa 1 dòng:** M-5 xóa 9 dòng vẽ chấm; tham số `uav_frac` biến mất khỏi
+cả `draw_minimap` lẫn `render_hud`; `minimap_units_from_feed` trả **mét** `(dx, dy, 'friendly')`
+thay vì phân số. Codebase chỉ còn **một** điểm quy đổi px/m duy nhất (`draw_minimap`, dòng
+`px_per_m = (s / 2 - 12) / WARN_RANGE_M`), nên cơ chế "hai quy ước xung đột" không thể tái diễn.
+Sửa 1 dòng sẽ đổi toạ độ mọi khung hình — chi phí đó trả cho một code path đã chết.
+
+**b) `--uav-node` không khớp với `"uav"` hardcode (có từ trước) → SỬA Ở PHASE 05.** User chốt
+07/12: không sửa trong phase 03, đưa vào `phase-05-uav-patrol-sim-and-follow.md`.
+`minimap_units_from_feed` pop `rel.pop("uav", None)` — hardcode — trong khi `build_uav_pose`
+dùng `args.uav_node`. Chạy `--uav-node X` với X ≠ `"uav"` thì node X **không** bị pop → sau M-5
+nó hiện thành một **blip đồng minh xanh** trên radar.
+
+Đã verify bằng `FakeFeed` (UAV ở +30 m Đông / +20 m Bắc, `ally-1` ở −5 m Đông):
+
+| `--uav-node` | Blip nhận được | Kết quả |
+|---|---|---|
+| `uav` | `[(-5.0, 0.0, 'friendly')]` | đúng — UAV bị loại |
+| `mini2` | `[(30.0, 20.0, 'friendly'), (-5.0, 0.0, ...)]` | **sai** — UAV thành blip xanh |
+| `operator` | giống `mini2` | **sai** như trên |
+
+**Latent, không phải bug đang cháy:** ba nguồn đã thống nhất `"uav"` — default `--uav-node`
+(`heretic_phase4_hud.py`), `docs/network-setup.md:407` (option T1 chạy `--id uav`), và chính sơ
+đồ UDP trong phase 05. Không tài liệu nào ghi `--uav-node X` với X ≠ `"uav"`.
+
+**Không ảnh hưởng an toàn:** blip chỉ nằm trên minimap; `evaluate_alert` lọc `side == "enemy"` từ
+`tactical`, và UAV không bao giờ vào `tactical`.
+
+**M-5 làm tình huống này TỐT HƠN, không tệ hơn** (tự sửa lại nhận định hôm nay): trước đây
+`--uav-node mini2` sinh **2** artifact sai — chấm xanh lá ở vị trí fallback **bịa** `(0.15, 0.18)`
+*vì* key `"uav"` không tồn tại, **cộng** blip mini2; sau M-5 chỉ còn **1** — blip ở vị trí
+**thật**, chỉ bị gắn nhãn "friendly" sai.
 
 ### Kiểm tra sau khi sửa (07/12)
 
