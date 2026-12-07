@@ -39,7 +39,7 @@ không thermal. TelemetryFeed interface (UDP 8888, JSON `{id,lat,lon,t}`) giữ 
 | **W4 ✓** | 09/11–15/11 | **✓ DONE SỚM 30/10–04/11 (W4d1–d5):** fine-tune 8c: 26n-100ep mAP50 0.5557 (plateau, data-limited) → escalate **26s-rebal 100ep = 0.6314** (soldier **0.895**, mil_vehicle **0.957**); K2 combat clip thật: soldier 2,236 det + 3 tank box conf 0.73–0.81; SLM 8c (DANGEROUS_TARGETS −person) + `--model`; K2 domain finetune 11/10 (`k2-cp`). **Gate mAP50 ≥0.75 KHÔNG đạt (0.631) — chấp nhận có lý do** (data-limited, mission class đạt — report W4) | mission class đạt (soldier/mil_vehicle); **laptop FPS verify ✓ 18/11: 13–17fps @720p K2 (peak 21) trên 4GB** — AC8 (≥15@360P) dự kiến vượt, re-measure 360P ở W6; TensorRT engine = booster tùy chọn phía laptop · report `weekly-261104-w4-report.md` |
 | **W5** | 16/11–22/11 | **Re-scope 18/11 (user chốt — bỏ WireGuard, không có SIM 4G)**: hotspot WPA2 riêng + UDP 8888 + `udp_position_sender.py` + **link-loss drill** (≤5s local, không crash) + **test pipe AirPlay qua WiFi** (iPhone là iOS — scrcp Android-only, sửa 19/11 — phi công đứng xa; clip K2 trên iPhone, không cần UAV) — **mạng riêng = critical path** (quyết định 19/11: WiFi-only, loại USB/BT/scrcp) · **code server ✓ 19/11** (sender + test 7/7 + docs + W6 code) | `test_link_loss.py` PASS (AC5) ✓; AirPlay WiFi fps ổn định + UDP 8888 đồng thời không degrade (bench laptop 23/11) |
 | **W6** | 23/11–29/11 | Video source abstraction (`--source webcam/rtsp/uvc/file/window`); hiệu chỉnh YOLO cho 360P → **M3 done** — **code ✓ 19/11**: `tactical_video_source.py` (5 kinds) + `--source`/`--source-url` + `bench_window_capture.py` | ≥15fps @360P; người trong khung → cảnh báo <2s (nửa AC8) — đo laptop 23/11 (W6d3/d4) |
-| **W7** | 30/11–06/12 | **Badge target trong/ngoài tầm nhìn** (cone visual trên minimap đã BỎ theo user 11/16 — minimap hiện = radar heading-up + mũi tên N + `--heading`; FOV indicator giữ dạng text badge) + **radar operator-centered: bỏ chấm UAV (DJI Fly đã hiện) + la bàn drone (Mini 2 HMC5883) correct bearing + blip địch/đồng đội (motion: track_id + EMA + afterglow 2–3s)** + tuần tra + **chế độ follow target** (MAVLink qua DJI Virtual Port nếu verify OK, nếu không = route gợi ý tay + HUD chỉ hướng) + **tam giác phân GPS** (`tactical_geolocation.py`: pose UAV + pixel → lat/lon target; `alt` vào payload UDP; đo FOV → B1) | `--sim` lộ trình waypoint: **UAV bay theo vị trí mục tiêu**, **khoảng cách target→lính sai <15%** so ground truth (AC6 sim) |
+| **W7** | 30/11–06/12 | **Badge target trong/ngoài tầm nhìn** (cone visual trên minimap đã BỎ theo user 11/16 — minimap hiện = radar heading-up + mũi tên N + `--heading`; FOV indicator giữ dạng text badge) + **radar operator-centered: bỏ chấm UAV (DJI Fly đã hiện) + la bàn drone (Mini 2 HMC5883) correct bearing + blip địch/đồng đội (motion: track_id + EMA + afterglow 2–3s)** + tuần tra + **chế độ follow target** (**bay tay theo route gợi ý + HUD chỉ hướng/khoảng cách** — đã xác định 04/12: Mini 2 không MAVLink → variant A "HUD tự upload mission" loại, xem B2) + **tam giác phân GPS** (`tactical_geolocation.py`: pose UAV + pixel → lat/lon target; `alt` vào payload UDP; đo FOV → B1) | `--sim` lộ trình waypoint: **UAV bay theo vị trí mục tiêu**, **khoảng cách target→lính sai <15%** so ground truth (AC6 sim) |
 | **W8** | 07/12–13/12 | Tích hợp full: telemetry qua mạng riêng, 4 chế độ degradation (full/position-only/local/**mất video → frame cuối + banner MẤT LIÊN KẾT**), link-loss test → **M4 done** | AC6 (bay thật nếu được, nếu không sim+bench); AC8: 10 phút live ổn định; cắt link → local ≤5s không crash |
 | **W9** | 14/12–20/12 | Field test 1 với UAV demo (Mini 2; i1 Pro nếu chưa kịp) — 5 kịch bản, ghi log + video | Log: 5/5 kịch bản chạy, issue list đã triage (critical/minor) |
 | **W10** | 21/12–27/12 | Stress: VRAM 4GB, link loss, latency + fix | AC9: <3.8GB/30s, OOM → `--cpu` khởi động lại OK; 5 vòng cắt/ghép link ≤5s |
@@ -92,7 +92,7 @@ dữ liệu cũ >5s tự vô hiệu — cơ chế `STALE_AFTER_S` đã có ở `
 
 | # | Điểm mù | Impact | Khi nào hết mù | Cách giải quyết |
 |---|---------|--------|----------------|-----------------|
-| B1 | **alt + FOV thực của Mini 2** (input tam giác phân GPS) — *downlink đã rõ 23/10: cả i1 Pro lẫn Mini 2 đều WiFi → app phone → mirror → laptop (sửa 19/11: iPhone là iOS → **AirPlay**)* | Variant video W6 = mirror window (**AirPlay**; chốt 23/10, sửa 19/11); geolocation W7 (nominal h=30m, FOV 60° tới đó) | **Khi Mini 2 về tay + 1 tuần** | **Đo FOV (bay 30m, đánh dấu 2 điểm cách 10m, đếm pixel) + verify alt + đọc góc gimbal app**; ghi kết quả vào đây; tới trước W9 (field test). **⚠ sửa 04/12:** đếm pixel **phải qua window UxPlay trên laptop** (đường mirror thật), KHÔNG đếm trong app DJI Fly trên phone — YOLO thấy window, không thấy camera, nên `--cam-fov` sẽ không khớp pixel → distance lệch hệ thống (`docs/network-setup.md` §7.3). Thêm: σpitch 3° đẩy p90 range lên ~30% (`test_geolocation.py`) → **bắt buộc đọc gimbal pitch**, không chỉ FOV/alt |
+| B1 | **alt + FOV thực của Mini 2** (input tam giác phân GPS) — *downlink đã rõ 23/10: cả i1 Pro lẫn Mini 2 đều WiFi → app phone → mirror → laptop (sửa 19/11: iPhone là iOS → **AirPlay**)* | Variant video W6 = mirror window (**AirPlay**; chốt 23/10, sửa 19/11); geolocation W7 (nominal h=30m, FOV 60° tới đó) | **Khi Mini 2 về tay + 1 tuần** | **Đo FOV (bay 30m, đánh dấu 2 điểm cách 10m, đếm pixel) + verify alt + đọc góc gimbal app**; ghi kết quả vào đây; tới trước W9 (field test). **⚠ sửa 04/12:** đếm pixel **phải qua window UxPlay trên laptop** (đường mirror thật), KHÔNG đếm trong app DJI Fly trên phone — YOLO thấy window, không thấy camera, nên `--cam-fov` sẽ không khớp pixel → distance lệch hệ thống (`docs/network-setup.md` §7.3). Thêm: σpitch 3° đẩy p90 range lên ~30% (`test_geolocation.py`) → **bắt buộc đọc gimbal pitch**, không chỉ FOV/alt. **⚠ thêm 04/12 (review):** khi đo FOV phải ghi rõ là **FOV ngang (horizontal) hay chéo (diagonal)** — spec camera thường công bố chéo, còn `focal_px` trong `tactical_geolocation.py` giả định **ngang**; lấy nhầm số chéo sẽ **lệch hệ thống mọi khoảng cách** (f_px to hơn → α nhỏ hơn → d_noi), không phải noise. Ghi kèm cả **độ phân giải clip thật** vì `f_px` tính theo pixel của **window UxPlay**, không phải của cảm biến |
 | B2 | **MAVLink/GCS** — Mini 2: **DJI Virtual Port** (MAVLink tập hợp giới hạn: telemetry + GOTO/waypoint) — verify thực | W7: upload waypoint tự động (variant A) vs bay tay theo route gợi ý (variant B — build trước) | **✓ ĐÓNG 04/12 = KHÔNG CÓ** | **variant A (upload mission tự động) KHÔNG khả thi** với Mini 2: (a) DJI không dùng MAVLink — MAVLink Inspector: *"DJI aircraft do not use MAVLink and are not supported"*; (b) DJI Mobile SDK không hỗ trợ Mini 2 (v4/v5 chỉ Mavic/Air/Matrice/Enterprise, đến cả Air 3 còn thiếu); (c) thuật ngữ "DJI Virtual Port" không có trong tài liệu DJI — gần nhất là *Virtual Stick API* (Mobile SDK), cũng không áp dụng Mini 2. Ngoại lệ duy nhất: **Litchi** hỗ trợ Mini 2 qua partnership (không phải SDK công khai) → có waypoint nhưng **không lập trình được**. → **chỉ làm variant B** (đúng thứ plan đã build trước); chi tiết `docs/network-setup.md` §7.6. *(bằng chứng từ search 04/12, chưa test trên máy — nếu sau này dùng Litchi thì mở lại)* |
 | B3 | **Vị trí UAV** — Mini 2: **có GPS + áp kế** ✓ (spec 23/10); i1 Pro: không GPS (chỉ chim tập) | W7 tam giác phân GPS khả thi với Mini 2 | **Đóng khi Mini 2 về tay** (verify GPS lock + alt) | i1 Pro không block gì (chỉ tập bay + test AirPlay bridge) |
 | B4 | Node ESP32+NEO-6M trong BOM **chưa mua** (`hardware-bom.md` ghi "chưa mua") | Không có node GPS vật lý → demo dùng `--soldier-gps` + đồng đội mô phỏng | W1 | Đếm kho; nếu không có → dùng đường sim (code đã hỗ trợ) |
@@ -510,5 +510,63 @@ lock + áp kế · giấy phép bay (node >250g → đăng ký).
   telemetry từ hình — thật, fragility cao).
 **Việc user cuois tuần:** bay lần đầu → làm theo §7.7 (D1 gate tiên quyết: iPhone giữ WiFi khi
 cắm cable RC-N1?).
-**Còn mở:** chốt T1/T2/T3 · D1–D5 chưa verify (chưa bay) · số B1 · **Phase 02 W7 chưa được
+**Còn mở:** ~~chốt T1/T2/T3~~ · D1–D5 chưa verify (chưa bay) · số B1 · **Phase 02 W7 chưa được
 duyệt** (câu hỏi "làm tiếp Phase 02 hay review Phase 01 trước" vẫn treo).
+
+### Session 18 — 2026-12-04 (chốt T2; review Phase 01 trước khi làm Phase 02)
+
+**Quyết định user:**
+- **Telemetry UAV = T2** (ESP32 + NEO-6M gắn lên Mini 2 → GPS/alt thật). Đã nhận hệ quả
+  **+25 g → Mini 2 vượt 250 g → phải đăng ký bay** (nhất quán với PDR §9 row "Node Mini 2
+  ~20g → tổng >250g"). T1 (sender giả) chỉ dùng tạm khi demo trong nhà; T3 (OCR) bỏ.
+- **Mini 2 user từng bay rồi** → D1–D5 (PART 7) làm được ngay, không cần chờ ai.
+- **Thứ tự W7: review Phase 01 trước, rồi mới làm Phase 02.**
+
+**Phát hiện mới khi ghi T2 vào doc (chưa ai để ý):** `hardware-bom.md` §3 vẽ nguồn từ
+**"BEC 5 V (FC flycam)"** — **Mini 2 không có FC/BEC chạm được** (pin pack kín, USB-C chỉ
+sạc, chưa verify output). → Thêm blocker + 3 phương án nguồn vào `hardware-bom.md` §3.
+Đây là việc phải chốt **trước khi lắp**, không phải sau.
+
+**Việc đã làm:** `docs/network-setup.md` PART 7 (chân drone) · `docs/hardware-bom.md` §3
+(blocker nguồn Mini 2) · `docs/project-overview-pdr.md` §9/§10 (đóng B2, mở T2→chốt T2) ·
+`docs/supervisor-briefing.md` (bỏ MAVLink GOTO khỏi mô tả follow).
+**Đang chạy:** code-reviewer cho Phase 01 (`tactical_geolocation.py` + `test_geolocation.py`).
+**Còn mở:** kết quả review Phase 01 · blocker nguồn T2 (a/b/c) · D1–D5 · số B1.
+
+### Session 19 — 2026-12-04 (review Phase 01: 5 Important, không Critical — đã sửa hết)
+
+**Kết luận review:** không lỗi nào làm sai kết quả ở cấu hình nominal; tất cả là **lỗ hổng
+bảo vệ** + **lỗ hổng kiểm chứng**. Chi tiết đầy đủ ở
+`plans/261204-1611-w7-geolocation-radar-follow/phase-01-geolocation-math.md` §"Kết quả review".
+
+1. **Test suite mù với lỗi đổi dấu** (nặng nhất). Round-trip + orbit tự nhất qua hai chiều
+   nên feed `ground_to_pixel` vào `pixel_to_ground` là identity **bất kể dấu đúng/sai**.
+   Reviewer patch module: flip `psi` cả 2 hàm → **32/32 PASS exit 0**. Dấu hiện tại **đúng**
+   (reviewer tự suy vector, khớp tính tay) nhưng không có gì ghi lại. → thêm **4 golden
+   vector hard-code**; chứng minh lại: flip `psi` → **2 FAIL exit 1**, flip trục `v` → **4 FAIL**.
+2. **`alt ≤ 0` / NaN lọt qua mọi guard** → `alt=0` cho "mục tiêu 60 m" giả ở **mọi**
+   detection; NaN đi qua `TacticalAlertGater` thật xuất câu
+   **`CẢNH BÁO: Kẻ địch cách nanm hướng Bắc!`** + `json.dumps` viết token `NaN` vào prompt
+   Ollama. → `_pose_ok()` (finite, `0 < alt`, `0 < fov < 180`), đặt ở **cả hai chiều**.
+3. **`fov = 0` → `ZeroDivisionError`** — tớ tự tìm khi sửa (2), reviewer không nêu.
+4. **`uav_heading_deg` không có bảo vệ jitter**: NEO-6M σ2.5 m → UAV **đứng yên thật** vẫn
+   trả heading 84.5% số lần với giá trị gần đều (median 88°); docstring cũ khẳng định ngược
+   lại. Heading sai **quay mọi mục tiêu cùng một góc** (50° ở 100 m = lệch ngang ~85 m).
+   → ngưỡng **2 m/2 s → 20 m/4 s** (median lỗi ~7°).
+5. **Noise budget chỉ đo khoảng cách, 0 heading.** → thêm `s_hdg` + metric compass; gate
+   đổi sang 2 nguồn code control được: **pixel-only p90 < 5%** (đo 1.3%),
+   **alt-only p90 < 12%** (đo 8.5%); aggregate chỉ còn INFO.
+
+**Thu hẹp tuyên bố AC6 (quan trọng cho báo cáo):** "median 7.6%" là **thống kê hỗn hợp**.
+Chia theo lớp: **54%** mẫu trong vùng phủ ở băng **α > 70°** mà **median riêng đã 14.1%**
+(sát ngưỡng <15%); băng α 45–70° median 4.8%. → đã ghi vào PDR §5 (ghi chú cuối) + PDR §4.
+**Không phải lỗi code** — là `Δd/d ≈ 2·Δpitch_rad/sin(2α)` phình khi α→90°, chỉ **B1** đóng.
+
+**Doc đã cập nhật:** phase-01 (bảng review + thu hẹp AC6 + sửa orbit 249→360/360) ·
+PDR §4/§5 (ghi chú độ chính xác) · roadmap B1 (thêm **FOV ngang vs chéo** + độ phân giải
+window) · roadmap W7 row (bỏ MAVLink, đã đóng B2) · `network-setup.md` §7.3 (ghi rõ ngang/chéo) ·
+phase-02 step 4 (nguong heading 2m/2s → 20m/4s).
+**Trạng thái:** `tactical_geolocation.py` 187 dòng · `test_geolocation.py` 201 dòng / 31 check
+PASS exit 0 · `test_telemetry_chain.py` không đổi, vẫn PASS · plan-ref grep sạch.
+**Còn mở:** blocker nguồn T2 (a/b/c — tớ nghiêng phương án *pin LiPo riêng*) · D1–D5 · số B1.
+**Tiếp theo:** Phase 02 (UDP `alt` + wiring HUD + modularize) — user đã cho làm tiếp sau review.

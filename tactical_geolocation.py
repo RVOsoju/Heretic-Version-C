@@ -28,12 +28,27 @@ from tactical_telemetry_feed import EARTH_M_PER_DEG_LAT
 NOMINAL_ALT_M = 30.0        # cao bay UAV (m)
 NOMINAL_FOV_DEG = 60.0      # FOV ngang camera (do)
 NOMINAL_PITCH_DEG = -30.0   # gimbal pitch (do; 0 = ngang, am = chui xuong) -> tilt 60
-MAX_RANGE_M = 300.0         # bo qua muc tieu xa hon (noise GPS/box lon doc)
+MAX_RANGE_M = 300.0         # guard khoang cach TU UAV toi muc tieu (khong phai tu linh)
 MIN_NADIR_DEG = 1.0         # guard: goc tu nadir qua nho (gan tren dau) -> mirror
 MAX_NADIR_DEG = 89.0        # guard: goc tu nadir qua lon (gan duong chan) -> d_noi no
 MAX_PSI_DEG = 89.0          # guard: muc tieu sau camera (|psi| >= 90) -> mirror ~200%
-MIN_HEADING_MOVE_M = 2.0    # heading tu GPS: di >= 2m moi tin
-MIN_HEADING_DT_S = 2.0      # heading tu GPS: cach >= 2s moi tin
+# Cao bay qua thap: sai so TUYET doi cua cao (baro hoac GPS ~1-2m) thanh sai so tren
+# MOI khoang cach trong khung, va khi alt -> 0+ thi d_nadir -> 0 voi moi pixel — UAV
+# nam tren moi muc tieu, canh bao bao dong sai trong ban kinh 100m. Duoi 5m la >20%,
+# vuet ca nguong nhieu 12% p90 ma bo test dang giu (do la nguong nhieu so hon ca).
+MIN_ALT_M = 5.0
+# FOV: nhac loi do/rad khi dat --cam-fov (60 deg = 1.0472 rad) hom nay duoc chap nhan
+# va am tham cat cao khung anh ve mot hinh non rat hep -> moi muc tieu cung mot
+# khoang cach, khong bao loi gi. Chup vach (0 va 180) deu lam focal_px vo nghia.
+MIN_FOV_DEG = 2.0
+MAX_FOV_DEG = 178.0
+# Heading tinh tu 2 diem GPS: NEO-6M sai so vi tri ~2.5m (CEP) nen phai di du xa
+# moi tin. Duoi nguong nay (UAV dung yen / tre bay) heading chi la nhieu deu — do
+# doong nhau, khong phai huong that — nen tra None de HUD dung la ban UAV hoac
+# --uav-heading thu cong. Do loi trung vi theo baseline (NEO-6M sigma 2.5m):
+#   2m -> ~51 deg | 5m -> ~27 deg | 10m -> ~14 deg | 20m -> ~7 deg | 30m -> ~5 deg
+MIN_HEADING_MOVE_M = 20.0   # di >= 20m moi tin (UAV 5 m/s mat 4s de du dieu kien)
+MIN_HEADING_DT_S = 4.0      # cach >= 4s moi tin (2 diem trong buffer GPS)
 
 # Pose UAV + camera tai mot khung hinh: vi tri GPS, cao, gimbal pitch, FOV, heading.
 CameraPose = namedtuple("CameraPose",
@@ -85,10 +100,25 @@ def _in_frame(u, v, frame_w, frame_h):
     return 0.0 <= u < frame_w and 0.0 <= v < frame_h
 
 
+def _pose_ok(pose):
+    """Pose dung duoc khong: so hut dan + cao bay/FOV hop le. Vi tri, alt va heading
+    den tu node UDP (JSON untrusted) hoac tu CLI, khong qua lop loc cua telemetry
+    feed — mot gia tri rac o day nham ra MOI muc tieu cung mot luc. Cu the:
+    alt <= 0 lam dao nguoc huong (target nam sau UAV), NaN so sanh deu False nen
+    luong thong qua moi guard, fov = 0 lam focal_px chia cho 0 (raise, pha vo
+    hop dong 'guard khong bao gio raise'). Dat truoc moi phep tinh hai chieu."""
+    vals = (pose.lat, pose.lon, pose.alt_m, pose.pitch_deg, pose.fov_deg,
+            pose.heading_deg)
+    if any(v is None or not math.isfinite(v) for v in vals):
+        return False
+    return (MIN_ALT_M <= pose.alt_m
+            and MIN_FOV_DEG <= pose.fov_deg <= MAX_FOV_DEG)
+
+
 def pixel_to_ground(pose, u, v, frame_w, frame_h):
     """Pixel (u, v) trong anh UAV -> (lat, lon) muc tieu tren mat dat, hoac None (guard).
     alpha = goc tu nadir toi ray anh; d_nadir = alt * tan(alpha); azimuth = heading + psi."""
-    if not _in_frame(u, v, frame_w, frame_h):
+    if not _in_frame(u, v, frame_w, frame_h) or not _pose_ok(pose):
         return None
     f = focal_px(frame_w, pose.fov_deg)
     cx, cy = frame_w / 2.0, frame_h / 2.0
@@ -110,6 +140,8 @@ def ground_to_pixel(pose, lat, lon, frame_w, frame_h):
     """(lat, lon) muc tieu -> pixel (u, v) trong anh UAV, hoac None (backward + trong
     frame + trong range). Day la chieu nguoc exact cua pixel_to_ground — dung de chieu
     ground truth vao anh (sim) va kiem tra trong/ngoai tam nhinh (FOV badge)."""
+    if not _pose_ok(pose):
+        return None
     slat, slon = pose.lat, pose.lon
     dy = (lat - slat) * EARTH_M_PER_DEG_LAT
     dx = (lon - slon) * EARTH_M_PER_DEG_LAT * math.cos(math.radians(slat))
@@ -133,7 +165,17 @@ def ground_to_pixel(pose, lat, lon, frame_w, frame_h):
 def telemetry_from_pixel(pose, pixel_uv, soldier, frame_w, frame_h):
     """Diem nap duy nhat cho HUD: pixel -> (distance_m, bearing_label, angle_deg) hoac
     None (guard) -> HUD fallback object-height anchor. Interface gater (distance_m/bearing/
-    track_id) khong doi."""
+    track_id) khong doi.
+
+    **Hop dong dau vao: pixel_uv phai la diem CHAM DAT cua vat** (bottom-center cua box
+    detect), khong phai tam block. Ham nay luon gia dinh diem nap nam o chieu cao 0; mot
+    diem that cao hon mat dat hz metr va cach nadir d metr cho ray goc atan2(d, alt - hz)
+    nen ket qua = d * alt/(alt - hz). He so nay **doc lap voi khoang cach lan pitch**
+    (tan alpha rut het) nen loai lech nay khong theieu bao gio tu huy.
+
+    Tam block dat o chieu cao nua chieu cao vat (hz = h_vat/2, khong phai toan chieu
+    cao): o alt 30m la +2.9% (nguoi 1.7m) den +4.3% (xe 2.5m); o alt 15m la +6.0% den
+    +9.1%; o alt 10m la +9.3% den +14.3%. Phai truyen y2, khong truyen cy."""
     ground = pixel_to_ground(pose, pixel_uv[0], pixel_uv[1], frame_w, frame_h)
     if ground is None:
         return None
@@ -149,7 +191,10 @@ def point_in_camera_view(pose, target, frame_w, frame_h):
 
 def uav_heading_deg(prev_pos, prev_t, cur_pos, cur_t):
     """Heading UAV (compass) tinh tu 2 vi tri GPS. Chi tin khi di >= MIN_HEADING_MOVE_M
-    va cach >= MIN_HEADING_DT_S (UAV dung yen -> None -> HUD dung --uav-heading)."""
+    va cach >= MIN_HEADING_DT_S. Duoi nguong do (UAV dung yen, tre bay, hoac GPS nhieu)
+    heading chi la nhieu deu giua hai vi tri sai so -> tra None; HUD dung la ban UAV
+    hoac --uav-heading thu cong. Day la uu tien cuoi: la ban tot hon nhieu vi no
+    khong can khieu xac vi tri."""
     if cur_t - prev_t < MIN_HEADING_DT_S:
         return None
     dist, compass = range_bearing(prev_pos, cur_pos)

@@ -4,6 +4,8 @@ Heretic Version C - Telemetry: nguon vi tri GPS (UAV + dong doi)
 Nhan broadcast vi tri qua UDP (JSON ~30B) tu cac node ESP32:
   {"id": "uav", "lat": 21.0333, "lon": 105.7333, "t": 1727600000.12}
   {"id": "ally-1", "lat": ..., "lon": ..., "t": ...}
+Payload co the gui them truong optional (xem OPTIONAL_FIELDS) — thieu truong nao
+thi nguoi nhan tu fallback, gui cu van chay nguyen ven.
 
 Vi sao UDP thay vi MQTT: 2-3 node @1Hz -> khong can broker, don gian
 hon, khong co diem that dong nhat. Khi he thong lan ra 10+ node, thay
@@ -23,6 +25,9 @@ TELEMETRY_PORT = 8888
 STALE_AFTER_S = 5.0        # tin hieu coi la "mat" neu > 5s khong goi
 FRIENDLY_MATCH_M = 8.0     # ban kinh khớp box YOLO <-> vi tri dong doi
 EARTH_M_PER_DEG_LAT = 111320.0
+# Truong optional trong payload: "alt" = cao bay (m, ap ke tren node GPS/drone),
+# "hdg" = la ban (deg), "pitch" = gimbal (deg). Chi luu truong thuoc bang nay.
+OPTIONAL_FIELDS = ("alt", "hdg", "pitch")
 
 # Phuong vi (Phase 2) -> goc la ban do (0 = Dong, 90 = Bac, ccw)
 BEARING_COMPASS = {"Đông": 0.0, "Bắc": 90.0, "Tây": 180.0, "Nam": 270.0}
@@ -37,6 +42,7 @@ class TelemetryFeed:
         self._sock.bind((host, port))
         self._sock.settimeout(0.2)
         self._latest = {}  # id -> (lat, lon, recv_time)
+        self._extra = {}   # id -> {ten_truong_optional: float}
         self._running = True
 
     def _listen(self):
@@ -46,6 +52,15 @@ class TelemetryFeed:
                 pkt = json.loads(data)
                 self._latest[pkt["id"]] = (
                     float(pkt["lat"]), float(pkt["lon"]), time.time())
+                extra = {}
+                for key in OPTIONAL_FIELDS:
+                    if key in pkt:
+                        try:
+                            extra[key] = float(pkt[key])
+                        except (TypeError, ValueError):
+                            pass  # gia tri rac: bo truong nay, giu cac truong khac
+                if extra:
+                    self._extra[pkt["id"]] = extra
             except socket.timeout:
                 continue
             except Exception:
@@ -65,6 +80,19 @@ class TelemetryFeed:
         if pos and time.time() - pos[2] <= max_age_s:
             return pos[0], pos[1]
         return None
+
+    def extra(self, node_id, name, max_age_s=STALE_AFTER_S):
+        """Gia tri truong optional (OPTIONAL_FIELDS) cua node, dung cung nguong tuoi
+        voi `fresh()`. Tra None khi thieu truong / node cu / node khong ton tai /
+        gia tri khong phai so hut dan — nguoi goi chi can fallback, khong can kiem
+        tra rieng. (NaN tu node lon lo ra phep tinh hinh hoc -> canh bao "cach nanm".)"""
+        pos = self._latest.get(node_id)
+        if not pos or time.time() - pos[2] > max_age_s:
+            return None
+        val = self._extra.get(node_id, {}).get(name)
+        if val is None or not math.isfinite(val):
+            return None
+        return val
 
     def relative_positions(self, soldier_latlon, max_age_s=STALE_AFTER_S):
         """dict id -> (dx_m, dy_m) tuan do quy uoc anh (x phai, y xuoi duoi)

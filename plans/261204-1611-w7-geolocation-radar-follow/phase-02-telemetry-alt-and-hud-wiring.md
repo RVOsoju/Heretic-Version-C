@@ -143,66 +143,161 @@ relative_positions(soldier) ──► radar    build_uav_pose(feed, args, now) �
 2. Tach `tactical_targets.py`: cut-toan-bo 7 symbol tren tu HUD (`:34-123`) + comment giu
    nguyen; HUD thay bang import. **Chay ngay** `test_telemetry_chain.py` + `test_tracking.py`
    + `--sim` → phai y het cu (baseline truoc khi them bat cu logic moi nao).
+   *(Sua 04/12 — **gate "so sanh PNG byte-level" khong dung duoc**: `render_hud` nhap chop
+   banner 2Hz theo dong ho (`tactical_hud_renderer.py:191` `blink_on = int(now*2)%2`) nen
+   moi lan `--sim` chay ra mot chuoi PNG khac nhau — da do 3 lan lien tiep tren cung code,
+   3 md5 khac nhau. Gate thay the (da chay, PASS): (a) diff khoi duoc cat vs module moi →
+   **89/90 dong giong nguyen ven**, chi khac dong `import math` da nem len module level;
+   (b) equivalence harness old-vs-new (HUD tu `git show HEAD:` + module moi) tren cung input:
+   936 diem `calculate_tactical_telemetry` (13x9 tam box x 8 scale) = 0 khac biet,
+   `build_tactical_data` giong het voi tracker ON va OFF, `enemies_payload` +
+   `minimap_units_from_feed` giong het; (c) **rui ro that cua viec tach**: HUD ghi de
+   `SOLDIER_GPS["lat"/"lon"]` tai cho (`:195-196`) — phai chung minh `hud.SOLDIER_GPS
+   is tactical_targets.SOLDIER_GPS` (cung object, khong phai copy) va mutation nay thay
+   qua `enemies_payload()`. Da check PASS. Log `--sim` van dinh (giong het 3 lan) —
+   chi PNG la khong dinh.)*
 3. `udp_position_sender.py`: them 2 flag; chi `json.dumps` khi `args.alt is not None`.
+   *(Done 109 dong. Gate 2 tien trinh that **9/9 PASS**. Chi tiet: stdout cua sender bi
+   buffer day du khi redirect file (1 KB < block 4 KB) nen log rong den khi process tho —
+   dung `-u` khi bench de doc log song.)*
 4. `tactical_targets.py`: `resolve_uav_heading(args, feed, hist, now)` — thu tu
    `args.uav_heading` → `feed.extra(node, "hdg")` → `uav_heading_deg(2 diem GPS cach nhau
-   ≥2m/≥2s)` (giu buffer 2 phan tu trong HUD, khong class moi).
+   ≥20m/≥4s)` (giu buffer 2 phan tu trong HUD, khong class moi).
+   *(Sua 04/12: nguong cu `≥2m/≥2s` da duoc nang len `≥20m/≥4s` sau review — voi NEO-6M
+   sigma 2.5m, UAV dung yen van tra heading 84.5% so lan gia tri la nhieu deu (median 88°),
+   ma heading sai quay **moi** muc tieu cung mot goc. Chi tiet o phase-01 muc "Ket qua review".)*
+
+   *(**Loi that tim ra khi review lai, DA SUA** — buffer 2 phan tu + node 1 Hz = nhanh
+   heading **chet code, khong bao loi gi**: 2 diem ke nhau chi cach 1 s nen 5 m/s duoc 5 m,
+   2 m/s duoc 2 m — deu duoi CA nguong 20 m lan 4 s (0/30 frame giai duoc heading).
+   Cach sua cua reviewer ("bo nguong 4 s, chi giu 20 m") **khong du** — 20 m o khoang cach
+   1 s can 20 m/s. Da nang buffer thanh **cua so thoi gian 10 s** (`HEADING_WINDOW_S`,
+   giu diem CU nhat doi voi diem moi nhat de khoang cach lon nhat co du nguong) + chan von
+   32 diem. Do lai: 5 m/s → 26/30 frame (giai duoc tu t=4 s), 2 m/s → 18/30 (tu t=10 s),
+   heading dung 0.00. Gate **23/23 PASS** gom ca regression 1 Hz nay.)*
 5. `tactical_targets.py`: `build_uav_pose(feed, args, node_id, now)` → `CameraPose|None`:
    `feed.fresh(node_id)` None → None (khong geolocation); `alt` = `args.cam_alt` ??
    `feed.extra(node,"alt")` ?? `NOMINAL_ALT_M` (+ dem so lan fallback de log 1 lan).
+   *(Done. `hist` duoc cap nhat tai day nen cham goi ham nay dung mot lan moi khung.
+   Ba nguon cao bay da chung minh bang bench 2 tien trinh: `cli` (15.0 m) > `udp` (30.0 m)
+   > `nominal` (30.0 m khi node khong gui `alt`) — ca 3 deu xuat hien dung chu trong log.)*
 6. `heretic_phase4_hud.py`: flags moi (`:181` canh `--heading`) + goi `build_uav_pose`
    trong vong loop (`:274-299`) va trong nhap `--sim` (`:217-239`) + log 1 lan.
+   *(Done — 7 flag, khong phai 6: them **`--sim-seconds`** vi buoc 10 khong chay duoc neu
+   thieu no, va no co **ng NghIA khac** lan dau xac dinh: mot vong 16 khung chi mat ~2 s
+   nen neu hieu la "canhhon" thi `--sim-seconds 10` khong bao gio fire (16 khung cuoi cung
+   van la 16). Da viet lai thanh **thoi luong toi thieu** (vong ngoai lap lai bo 16 khung).
+   Log trang thai GEO in **chi khi trang thai doi** — log moi khung = ~30 dong/giay, con
+   in mot luc vao thi khong bao gio thay duoc OFF→ON.)*
 7. `build_tactical_data(..., pose=None, soldier_latlon=None, frame_wh=None)`: nap
    `telemetry_from_pixel` (bottom-center) → override `distance_m`/`bearing`/`angle_deg` +
    them `t["ground_latlon"]`; truyen distance hieu luc vao `tracker.update`; dem
    `geo_used`/`geo_fallback` de log cuoi session (1 dong).
+   *(Done, truoc **mot lech co y**: khong them `t["ground_latlon"]`. Lay toa do dat ra tu
+   pixel phai hoac nhan doi toan bo so hoc cua `telemetry_from_pixel` (pham DRY, sua module
+   da xong o phase-01) hoac doi chu ky ham nay (phase-03 dang doc). Khong ai doc truong nay
+   o phase-02 nen bo qua — **phase-03 muon thi mo rong luc do**, mot lan.)*
+
+   *(Fallback **theo tung box**, khong all-or-nothing: mot muc tieu nam o ria anh (ray sai,
+   qua xa, chan duoi khung) khong lam mat phan xu ly cua cac box con lai — da chung minh
+   bang box hop le + box co chan duoi khung trong mot frame → `[True, False]`.)*
 8. `test_telemetry_chain.py`: doi import `:17` sang `tactical_targets` (giu
    `make_sim_frame` tu HUD neu khong chuyen no) + them 3 check o cuoi (truoc `tx.close()`):
    goi co `alt` → `extra == 30.0`; goi khong `alt` → `extra is None`; `fresh()`/
    `relative_positions()` khong doi gia tri.
 9. `docs/hardware-bom.md` §5: cap nhat payload + ghi chu optional.
+   *(Done 177 dong. Them **bang phat sinh** (truong / ai gui / khong co thi sao) + mot
+   ghi chu chi cho cau hinh **T2**: NEO-6M khong co la ban nen `hdg` khong bao gio duoc
+   gui → HUD phai suy heading tu huong bay, va huong bay ≠ huong camera. Neu muon het
+   phu thuoc thi them QMC5883L (~2 g) hoac nhan `hdg` tu DJI Fly.)*
 10. Verify: `py_compile` 5 file + 3 test script + `--sim` 16/16 + `--sim --geo` (khong
     crash, log ON) + bench `udp_position_sender.py --id uav --alt 30 --duration 10` song
     song `heretic_phase4_hud.py --telemetry --geo --sim --sim-seconds 10`.
+    *(Done 04/12 — **PASS toan bo**. Mo rong: 9 file `py_compile`, 4 test script.)*
+
+    | Gate | Ket qua |
+    |---|---|
+    | `py_compile` 9 file | PASS |
+    | `test_geolocation.py` | **33 check** PASS (31 → 33 sau khi bo sung gate IMP-3/IMP-4 o phase-01) |
+    | `test_telemetry_chain.py` | **22 check** PASS (19 → 22) |
+    | `test_tracking.py` / `test_link_loss.py` | 7 / 7 PASS — khong regression |
+    | `--sim` (mac dinh, khong `--geo`) | 16 khung, 15 alert + 1 quiet, **0 dong `[GEO]`** → hanh vi cu nguyen ven |
+    | `--sim --geo` | 16 khung, 1 dong `[GEO] OFF` (khong node GPS) — khong crash |
+    | `--sim --sim-seconds 3` | 32 khung → nghia "toi thieu" dung |
+    | Bench 1: sender `--alt 30` | `[GEO] ON alt=30.0m (nguon udp) pitch=-30 fov=60 heading=90 do` — heading khop exact voi `--bearing 90` cua sender |
+    | Bench 2: sender khong `--alt` | `[GEO] ON alt=30.0m (nguon nominal)` |
+    | Bench 3: sender chet sau HUD | `[GEO] OFF → ON`, ON on dinh het phien → **xác nhận degradation dung**: node im lang = roi ve anchor, khong dung pose cu |
+    | Bench 4: `--cam-alt 15` + sender `--alt 30` | `[GEO] ON alt=15.0m (nguon cli)` — CLI thang node |
+    | Equivalence harness (cu vs moi) | **16/16 PASS** |
+    | `pose_build_check.py` | **23/23 PASS** |
+    | `sender_alt_check.py` | **9/9 PASS** |
+
+    *(Mot diem **khong the verify o phase nay**: do flicker GPS↔anchor (Risk Assessment
+    dong 4) can mot feed video that + so do B1 (FOV/alt/pitch that cua Mini 2) — o `--sim`
+    co co y khong ap geo vao khung hop thanh (khong co UAV that bay tren dau). De lai cho
+    buoc bay, khong gia so.)*
 
 ## Todo List
 
-- [ ] `TelemetryFeed`: `OPTIONAL_FIELDS = ("alt","hdg","pitch")` + `self._extra` + gom trong `_listen` (try/except gia tri rac rieng khoi khoi vi tri)
-- [ ] `TelemetryFeed.extra(node_id, name, max_age_s=STALE_AFTER_S)` + docstring optional
-- [ ] `git diff tactical_telemetry_feed.py` **chi additive** (khong doi `fresh`/`relative_positions`/`point_offset`/`flat_dist_m`/`is_friendly_by_gps`) — dan bang o bao cao (OQ1)
-- [ ] Tach `tactical_targets.py` (7 symbol) + HUD import lai
-- [ ] Baseline sau tach: `test_telemetry_chain.py` 20/20 + `test_tracking.py` PASS + `--sim` 16/16
-- [ ] `udp_position_sender.py --alt/--hdg` (khong gui key khi None)
-- [ ] `resolve_uav_heading` (args > UDP hdg > 2 diem GPS)
-- [ ] `build_uav_pose` (fresh → None; alt 3 tang fallback; dem lan fallback)
-- [ ] HUD flags: `--geo --uav-node --cam-alt --cam-fov --cam-pitch --uav-heading` + help tieng Viet khong dau
-- [ ] HUD: goi `build_uav_pose` moi khung (vong live + nhap sim) + log 1 lan trang thai GEO
-- [ ] `build_tactical_data`: bottom-center pixel → `telemetry_from_pixel` → override + `ground_latlon`
-- [ ] `build_tactical_data`: truyen distance hieu luc vao `tracker.update`
-- [ ] Dem `geo_used`/`geo_fallback` + log cuoi session (1 dong)
-- [ ] `test_telemetry_chain.py`: doi import + 3 check `alt` (co/khong/anh huong `fresh`)
-- [ ] `docs/hardware-bom.md` §5: `alt` (m) + `hdg` (deg) optional + ai gui + fallback
-- [ ] `py_compile` + chay lai 3 test + `--sim` + bench 2 tien trinh (sender `--alt 30` + HUD `--geo`)
+- [x] `TelemetryFeed`: `OPTIONAL_FIELDS = ("alt","hdg","pitch")` + `self._extra` + gom trong `_listen` (try/except gia tri rac rieng khoi khoi vi tri)
+- [x] `TelemetryFeed.extra(node_id, name, max_age_s=STALE_AFTER_S)` + docstring optional
+- [x] `git diff tactical_telemetry_feed.py` **chi additive** — da do: **0 dong `-`** (toan bo +28 dong, ke ca docstring), hon cho phep cua spec (~+10/-2)
+- [x] Tach `tactical_targets.py` (7 symbol) + HUD import lai — HUD 307 → **219 dong**, targets **104 dong**
+- [x] Baseline sau tach: 4 test script PASS (telemetry_chain 22 check, tracking, geolocation 31, link_loss) + `--sim` exit 0/16 khung + log giong het 3 lan + equivalence harness old-vs-new PASS (chi tiet o buoc 2)
+- [x] `udp_position_sender.py --alt/--hdg` (khong gui key khi None) — gate 2 tien trinh that: **9/9 PASS** (gui du alt+hdg → `extra()` doc du; khong gui → key mat han, vi tri van chay)
+- [x] `resolve_uav_heading` (args > UDP hdg > 2 diem GPS) — **da sua mot loi that** (duoi day)
+- [x] `build_uav_pose` (fresh → None; alt 3 tang fallback; dem lan fallback) — gate **23/23 PASS**
+- [x] HUD flags: `--geo --uav-node --cam-alt --cam-fov --cam-pitch --uav-heading` + help tieng Viet khong dau *(+ **`--sim-seconds`** them vi buoc 10 can — xem ghi chu o buoc 6)*
+- [x] HUD: goi `build_uav_pose` moi khung (vong live + nhap sim) + log 1 lan trang thai GEO — log **chi khi trang thai DOI**, khong phai moi khung (~30 dong/giay neu log moi khung)
+- [x] `build_tactical_data`: bottom-center pixel → `telemetry_from_pixel` → override *(**lech spec**: khong them `t["ground_latlon"]` — khong ai doc no, va lay no ra phai hoac nhan doi toan bo so hoc cua `telemetry_from_pixel` (pham DRY) hoac doi chu ky ham cua phase-01. Phase-03 can thi mo rong luc do.)*
+- [x] `build_tactical_data`: truyen distance hieu luc vao `tracker.update` — da chung minh geo=40.0m khac anchor=4.8m
+- [x] Dem `geo_used`/`geo_fallback` + log cuoi session (1 dong) — chi in khi `--geo`
+- [x] `test_telemetry_chain.py`: doi import sang `tactical_targets` + 3 check `alt` (co/khong/field rac) — 19 → **22 check**, exit 0
+- [x] `docs/hardware-bom.md` §5: `alt` (m) + `hdg` (deg) optional + ai gui + fallback — them bang phat sinh + ghi chu gioi han cua T2 (NEO-6M khong co la ban)
+- [x] `py_compile` 9 file + 4 test script + `--sim` + bench 2 tien trinh — **tat ca PASS** (chi tiet o buoc 10)
 - [ ] `wc -l`: feed ≤160, HUD ≤230, targets ≤180
+      *(do 04/12 sau buoc 1-2 + 8: feed **170** (vuot 160 cua plan +10 dong vi docstring
+      `extra()`; van duoi nguong 200 toan cuc), HUD **219** (tu 307), targets **104**.)*
+
+      *(do 04/12 sau buoc 6-7 + sua review: feed **170**, HUD **292**, targets **196**,
+      geolocation **198**, test_geolocation **214**.)*
+
+      > **HUD 292 > nguong 230 cua plan → kích hoạt đúng mitigation da ghi o Risk Assessment:**
+      > chuyen nhap `--sim` (ham `make_sim_frame` ~25 dong + nhanh `if args.sim:` ~35 dong)
+      > sang `tactical_sim_scene.py` — file nay phase-05 dung de lam sim UAV tuần tra nen
+      > **de nguyen cho phase-05**, khong tach som se phai viet lai hai lan. Khong ep so
+      > dong bằng cách lat code.
 
 ## Success Criteria
 
-- `test_telemetry_chain.py` **PASS toan bo** (baseline **19 check** — do 04/12; sau khi cong 3 check moi = **22**), exit 0.
-- `test_tracking.py` PASS, `test_link_loss.py` PASS (khong regression).
-- `--sim` (khong `--geo`) ra **16/16 khung giong het truoc khi sua** (so sanh PNG byte-
-  level hoac it nhat cung alert/quiet pattern + gater nhip 10m/1m).
-- `--sim --geo` khong crash, log `[GEO] ON` voi gia tri nominal, khong doi so luong khung.
-- Bench: sender `--alt 30` → HUD log `[GEO] ON alt=30.0m` (doc tu UDP, khong nominal);
-  sender khong `--alt` → log `alt=30.0m (nominal, thieu truong alt)`.
-- `git diff --stat tactical_telemetry_feed.py` ≈ +10/−2, **khong** dong nao sua chu ky ham
-  cong chung (dan cu the trong bao cao phase nay).
-- `wc -l heretic_phase4_hud.py` ≤ 230; `tactical_targets.py` ≤ 180; `tactical_telemetry_feed.py` ≤ 160.
+- ✅ `test_telemetry_chain.py` **PASS toan bo** (baseline **19 check** — do 04/12; sau khi cong 3 check moi = **22**), exit 0.
+- ✅ `test_tracking.py` PASS, `test_link_loss.py` PASS (khong regression). *(+ `test_geolocation.py` 33 check PASS.)*
+- ✅ `--sim` (khong `--geo`) ra **16/16 khung** + **log giong het** (cung alert/quiet pattern,
+  gater nhip 10m/1m). *(Sua 04/12: bo yeu cau "so sanh PNG byte-level" — khong kha quan
+  vi banner nhap chop 2Hz theo dong ho (`tactical_hud_renderer.py:191`); moi lan chay
+  ra mot chuoi PNG khac nhau tren cung code. Log + so luong khung la gate dinh thuc te.
+  Da do 15 alert + 1 quiet, 0 dong `[GEO]`.)*
+- ⚠️ `--sim --geo` khong crash, log `[GEO] ON` voi gia tri nominal, khong doi so luong khung.
+  → **khong crash, 16 khung nhu cu: PASS. Log ra `OFF`, khong `ON`** — vi `--sim` khong co
+  node GPS nao gui, nen `fresh()` tra None. Yeu cau "ON" cua plan chi dung duoc khi co
+  sender song song (da verify o bench 1). Day la **hanh vi dung**, khong phai loi.
+- ✅ Bench: sender `--alt 30` → HUD log `[GEO] ON alt=30.0m (nguon udp)`;
+  sender khong `--alt` → log `alt=30.0m (nguon nominal)`; `--cam-alt 15` → `(nguon cli)`.
+- ✅ `git diff --stat tactical_telemetry_feed.py` chi additive — do that: **0 dong `-`**,
+  +28 dong (vuot ~+10/−2 cua plan vi docstring `extra()`), **khong** dong nao sua chu ky
+  ham cong chung.
+- ⚠️ `wc -l heretic_phase4_hud.py` ≤ 230; `tactical_targets.py` ≤ 180; `tactical_telemetry_feed.py` ≤ 160.
+  → **feed 170** (vuot 10 dong vi docstring, van duoi 200 cua CLAUDE.md), **targets 196**
+  (vuot 16 dong vi comment giai thich cua so heading), **HUD 292** (vuot 62).
+  Da ghi o Todo: HUD vuot nguong → mitigation cua chinh plan la chuyen nhap `--sim` sang
+  `tactical_sim_scene.py` o **phase-05**, khong tach som (phase-05 can dung file do cho
+  sim UAV tuần tra → tach som = viet lai hai lan).
 
 ## Risk Assessment
 
 | Risk | L | I | Mitigation |
 |------|---|---|------------|
-| Doi `TelemetryFeed` pha vi tri "interface bat xu pham" (phase-04:151) | M | M | Chi additive + test backward-compat 3 check + **hoi user truoc khi cham** (OQ1) — khong tu doi tieu chi |
+| Doi `TelemetryFeed` pha vi tri "interface bat xu pham" (phase-04:151) | M | M | **OQ1 da chốt 04/12**: phase-04:151 da nới sang **additive-only** (roadmap W7 yeu cau `alt` vao payload) → khong con gate "hoi user truoc khi cham". Van giu rang buoc: `git diff tactical_telemetry_feed.py` chi additive (~+10/-2), khong doi chu ky `fresh`/`relative_positions`/TTL + test backward-compat 3 check |
 | Tach module lam doi import → test cu fail | M | M | Buoc 2 chi cut/paste, chay ngay 3 test; giu ten symbol nguyen ven |
 | `--geo` ON lam doi canh bao (distance khac model) → regressive demo | M | H | Mac dinh **OFF**; chi bat khi co pose that/sim; log so lan fallback; A/B `--sim` co/khong `--geo` |
 | Distance flicker GPS↔anchor khich gater bao lap | M | M | Dem so lan doi model (buoc 7); neu > 2 lan/10s trong sim → them sticky per-track (fix nho, khong pre-build) |

@@ -1,8 +1,6 @@
-"""
-Test toan hoc tam giac phan GPS (tactical_geolocation) — doc lap, khong can phan cuong.
-Xac minh: round-trip exact, ngan sach noise (sai so duong <15%), vung phu orbit, 5 guard
-ray sai, bang bearing giong HUD, badge trong/ngoai tam nhinh, telemetry end-to-end, heading GPS.
-Chay: .venv/bin/python test_geolocation.py
+"""Test tam giac phan GPS (tactical_geolocation) — doc lap, khong can phan cuong.
+Golden vector tuyet doi (chong doi dau) + round-trip exact + noise theo nguon + orbit
++ guard ray sai/pose rac + bang bearing + badge + telemetry.  Chay: test_geolocation.py
 """
 import math
 import random
@@ -22,9 +20,8 @@ SOLDIER = (21.0333, 105.7333)
 
 def m_to_latlon(lat0, lon0, dx_east, dy_north):
     """ENU (met) -> (lat, lon) quanh (lat0, lon0); dx = Dong, dy = Bac."""
-    lat = lat0 + dy_north / EARTH_M_PER_DEG_LAT
-    lon = lon0 + dx_east / (EARTH_M_PER_DEG_LAT * math.cos(math.radians(lat0)))
-    return lat, lon
+    return (lat0 + dy_north / EARTH_M_PER_DEG_LAT,
+            lon0 + dx_east / (EARTH_M_PER_DEG_LAT * math.cos(math.radians(lat0))))
 
 
 def main():
@@ -35,31 +32,39 @@ def main():
         if not cond:
             failures.append(name)
 
-    # --- Hang so nominal dong bo voi sim (chong drift) ---
-    check("NOMINAL_ALT_M == SIM_UAV_ALT_M", NOMINAL_ALT_M == SIM_UAV_ALT_M)
-    check("NOMINAL_FOV_DEG == SIM_FOV_DEG", NOMINAL_FOV_DEG == SIM_FOV_DEG)
-
-    # --- Co so hoc ---
-    f = focal_px(W, NOMINAL_FOV_DEG)
-    check("focal_px(1280, 60) ~ 1108.5", abs(f - 1108.5) < 0.5, f"(f={f:.1f})")
-
-    n = offset_latlon(SOLDIER[0], SOLDIER[1], 0.0, 100.0)     # Bac 100m
-    check("offset_latlon Bac 100m -> dy+100",
-          abs(range_bearing(SOLDIER, n)[0] - 100.0) < 0.5 and abs(range_bearing(SOLDIER, n)[1]) < 0.5)
-    e = offset_latlon(SOLDIER[0], SOLDIER[1], 90.0, 100.0)    # Dong 100m
-    check("offset_latlon Dong 100m -> dx+100",
-          abs(range_bearing(SOLDIER, e)[0] - 100.0) < 0.5
-          and abs(range_bearing(SOLDIER, e)[1] - 90.0) < 0.5)
-
-    # --- bearing_label: 8 goc bien trung khop calculate_tactical_telemetry ---
-    expected = {0: "Bắc", 45: "Đông", 90: "Đông", 135: "Đông",
-                180: "Nam", 225: "Tây", 270: "Tây", 315: "Tây"}
+    check("NOMINAL_ALT/FOV == SIM_*", NOMINAL_ALT_M == SIM_UAV_ALT_M and NOMINAL_FOV_DEG == SIM_FOV_DEG)
+    check("focal_px(1280, 60) ~ 1108.5", abs(focal_px(W, NOMINAL_FOV_DEG) - 1108.5) < 0.5)
+    north = offset_latlon(SOLDIER[0], SOLDIER[1], 0.0, 100.0)
+    east = offset_latlon(SOLDIER[0], SOLDIER[1], 90.0, 100.0)
+    check("offset_latlon Bac/Dong 100m",
+          abs(range_bearing(SOLDIER, north)[0] - 100) < .5 and abs(range_bearing(SOLDIER, north)[1]) < .5
+          and abs(range_bearing(SOLDIER, east)[0] - 100) < .5 and abs(range_bearing(SOLDIER, east)[1] - 90) < .5)
     check("bearing_label 8 goc bien",
-          all(bearing_label(c) == lab for c, lab in expected.items()),
-          f"({ {c: bearing_label(c) for c in expected} })")
+          all(bearing_label(c) == lab for c, lab in
+              {0: "Bắc", 45: "Đông", 90: "Đông", 135: "Đông",
+               180: "Nam", 225: "Tây", 270: "Tây", 315: "Tây"}.items()),
+          f"({ {c: bearing_label(c) for c in range(0, 360, 45)} })")
     check("angle_from_compass 0/90/180/270 -> 90/0/270/180",
-          all(abs(angle_from_compass(c) - a) < 1e-9
-              for c, a in [(0, 90), (90, 0), (180, 270), (270, 180)]))
+          all(abs(angle_from_compass(c) - a) < 1e-9 for c, a in [(0, 90), (90, 0), (180, 270), (270, 180)]))
+
+    # --- GOLDEN VECTOR TUYET DOI (bao ve huong, chong loi doi dau) ---
+    #   Hard-code tinh tay bang vector, KHONG sinh tu module. Round-trip va orbit deu
+    #   tu nhat qua hai chieu (hai chieu cung sai dau van exact nen khong bat duoc doi
+    #   dau) — bo nay moi bao huong. Tay: UAV 60m Bac linh, alt 30, pitch -45 (tilt 45),
+    #   target 40m Bac cua UAV -> alpha = atan(40/30) = 53.13; beta = 45 - 53.13 = -8.13;
+    #   v = 360 + 1108.5*tan(-8.13) = 201.6; u = 640 (cung truc).
+    uav_n = m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, 60.0)
+    gp = CameraPose(uav_n[0], uav_n[1], 30.0, -45.0, 60.0, 0.0)
+    gu, gv = ground_to_pixel(gp, *m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, 100.0), W, H)
+    check("golden: target 40m Bac -> (640, 201.6)",
+          abs(gu - 640.0) < 1.0 and abs(gv - 201.6) < 1.0, f"({gu:.1f},{gv:.1f})")
+    check("golden: lech +10.7m Dong -> u > cx (phai)",
+          ground_to_pixel(gp, *m_to_latlon(uav_n[0], uav_n[1], 10.7, 40.0), W, H)[0] > W / 2)
+    check("golden: lech -10.7m -> u < cx (trai)",
+          ground_to_pixel(gp, *m_to_latlon(uav_n[0], uav_n[1], -10.7, 40.0), W, H)[0] < W / 2)
+    check("golden: nose 180, target phia sau -> None",
+          ground_to_pixel(CameraPose(uav_n[0], uav_n[1], 30.0, -45.0, 60.0, 180.0),
+                          *m_to_latlon(uav_n[0], uav_n[1], 0.0, 40.0), W, H) is None)
 
     # --- Round-trip exact: pixel -> ground -> pixel (20 mau, seed co dinh) ---
     random.seed(7)
@@ -71,10 +76,7 @@ def main():
                           random.uniform(50, 70), random.uniform(0, 360))
         u, v = random.uniform(1, W - 1), random.uniform(1, H - 1)
         g = pixel_to_ground(pose, u, v, W, H)
-        if g is None:
-            n_none += 1
-            continue
-        back = ground_to_pixel(pose, g[0], g[1], W, H)
+        back = ground_to_pixel(pose, *g, W, H) if g is not None else None
         if back is None:
             n_none += 1
             continue
@@ -86,61 +88,58 @@ def main():
     check("round-trip ground err < 1e-6 m", m_max < 1e-6, f"(max={m_max:.2e}m)")
 
     # --- Ngan sach noise (Monte-Carlo, GT 100m, UAV 60m quanh linh) ---
-    #   calibrated (alt o1m, pitch o1, px o3px): he sau hieu chuan — phai dat
-    #     median<10% VA p90<15% (sai so duong).
-    #   nominal (alt o2m, pitch o3, px o5px): truoc hieu chuan — median<10%; rieng p90
-    #     chi BAO CAO. Ly do: muc tieu o rìa xa vung phu (cach UAV 100-141m, alpha
-    #     73-78 deg) rat nhay cam pitch — d(tan)/d(alpha) vut ngoc sat duong chan, nen
-    #     sigma3 pitch mot minh da ~34% tai rìa xa -> p90 ~30%. Muon ép p90<15 thi
-    #     phai do gimbal pitch on dinh (sigma < ~1.5 deg) truoc.
-    def noise_run(seed, s_alt, s_pitch, s_px):
+    #   Gate 2 nguon noise ma code thuc su control (pixel, alt): on dinh va bat duoc
+    #   regression hinh hoc. Pitch gimbal + heading UAV chua do thuc te nen CHI BAO CAO:
+    #   o ria xa vung phu (alpha > 70 deg ~ 54% mau) rieng pitch da ~14% — median thap
+    #   la thong ke hoa che diu mat bang luong do.
+    def noise_run(seed, s_alt, s_pitch, s_px, s_hdg=0.0, n=2000):
         random.seed(seed)
-        e = []
-        for _ in range(4000):
-            uc = random.uniform(0, 360)
+        er, ec = [], []
+        for _ in range(n):
+            uc, tc = random.uniform(0, 360), random.uniform(0, 360)
             uav = m_to_latlon(SOLDIER[0], SOLDIER[1], 60 * math.sin(math.radians(uc)),
                               60 * math.cos(math.radians(uc)))
-            tc = random.uniform(0, 360)
-            target = m_to_latlon(SOLDIER[0], SOLDIER[1], 100 * math.sin(math.radians(tc)),
-                                 100 * math.cos(math.radians(tc)))
-            hdg = range_bearing(uav, target)[1]
+            tgt = m_to_latlon(SOLDIER[0], SOLDIER[1], 100 * math.sin(math.radians(tc)),
+                              100 * math.cos(math.radians(tc)))
+            hdg = range_bearing(uav, tgt)[1]
             px = ground_to_pixel(CameraPose(uav[0], uav[1], 30.0, -30.0, 60.0, hdg),
-                                 target[0], target[1], W, H)
-            if px is None:
-                continue
-            pose_n = CameraPose(uav[0], uav[1], 30.0 + random.gauss(0, s_alt),
-                                -30.0 + random.gauss(0, s_pitch), 60.0, hdg)
-            est = pixel_to_ground(pose_n, px[0] + random.gauss(0, s_px),
-                                  px[1] + random.gauss(0, s_px), W, H)
+                                 tgt[0], tgt[1], W, H)
+            est = pixel_to_ground(
+                CameraPose(uav[0], uav[1], 30.0 + random.gauss(0, s_alt),
+                           -30.0 + random.gauss(0, s_pitch), 60.0,
+                           hdg + random.gauss(0, s_hdg)),
+                px[0] + random.gauss(0, s_px), px[1] + random.gauss(0, s_px), W, H
+            ) if px is not None else None
             if est is None:
                 continue
-            e.append(abs(range_bearing(SOLDIER, est)[0] - 100.0) / 100.0)
-        e.sort()
-        return (e[len(e) // 2] if e else 1.0, e[int(0.9 * len(e))] if e else 1.0,
-                len(e) / 4000)
+            d, c = range_bearing(SOLDIER, est)
+            er.append(abs(d - 100.0) / 100.0)
+            ec.append(min(abs(c - tc), 360 - abs(c - tc)))
+        er, ec = sorted(er), sorted(ec)
+        return (er[len(er) // 2] if er else 1.0, er[int(.9 * len(er))] if er else 1.0,
+                ec[len(ec) // 2] if ec else 1.0, ec[int(.9 * len(ec))] if ec else 1.0, len(er) / n)
 
-    c_med, c_p90, c_rate = noise_run(1234, 1.0, 1.0, 3.0)
-    check("noise(calibrated) valid_rate > 0.5", c_rate > 0.5, f"({c_rate:.1%})")
-    check("noise(calibrated) median < 10%", c_med < 0.10, f"({c_med:.1%})")
-    check("noise(calibrated) p90 < 15%", c_p90 < 0.15, f"({c_p90:.1%})")
-
-    n_med, n_p90, n_rate = noise_run(1234, 2.0, 3.0, 5.0)
-    check("noise(nominal) median < 10%", n_med < 0.10, f"({n_med:.1%})")
-    print(f"  [INFO] noise(nominal pitch o3) p90={n_p90:.1%} valid={n_rate:.1%}"
-          f" — duoi far-edge nhay cam pitch; can do pitch on dinh (sigma<1.5deg) de ép p90<15%")
+    _, px_p90, _, _, px_rate = noise_run(1234, 0.0, 0.0, 3.0)
+    check("noise pixel-only p90 < 5%", px_p90 < 0.05, f"({px_p90:.1%})")
+    _, alt_p90, _, _, alt_rate = noise_run(1234, 2.0, 0.0, 0.0)
+    check("noise alt-only p90 < 12%", alt_p90 < 0.12, f"({alt_p90:.1%})")
+    # p90 chi do nhieu CUA cac mau song sot — siet guard loai mau kho nen p90 DI XUONG.
+    # Khong gate rate thi "ca thien" duoc nguong bang cach mat mau, khong phai chinh xac hon.
+    check("noise valid_rate > 0.5 ca hai cau hinh (p90 khong duoc dep bang cach mat mau)",
+          px_rate > 0.5 and alt_rate > 0.5, f"(pixel {px_rate:.1%} | alt {alt_rate:.1%})")
+    rmed, rp90, cmed, cp90, rate = noise_run(1234, 2.0, 3.0, 5.0, 10.0)
+    print(f"  [INFO] noise(alt o2, pitch o3, px o5, hdg o10): range med/p90 = {rmed:.1%}/{rp90:.1%} "
+          f"| compass med/p90 = {cmed:.1f}/{cp90:.1f} deg | valid {rate:.0%} — chua hieu chuan thu te")
 
     # --- Orbit: UAV vong R=70m quanh linh, target 40m Bac, nose huong target ---
-    target = m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, 40.0)
+    tgt40 = m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, 40.0)
     n_valid = d_err_max = c_err_max = 0.0
     for i in range(360):
-        phi = float(i)
-        uav = m_to_latlon(SOLDIER[0], SOLDIER[1], 70 * math.sin(math.radians(phi)),
-                          70 * math.cos(math.radians(phi)))
-        pose = CameraPose(uav[0], uav[1], 30.0, -30.0, 60.0, range_bearing(uav, target)[1])
-        px = ground_to_pixel(pose, target[0], target[1], W, H)
-        if px is None:
-            continue
-        est = pixel_to_ground(pose, px[0], px[1], W, H)
+        uav = m_to_latlon(SOLDIER[0], SOLDIER[1], 70 * math.sin(math.radians(i)),
+                          70 * math.cos(math.radians(i)))
+        pose = CameraPose(uav[0], uav[1], 30.0, -30.0, 60.0, range_bearing(uav, tgt40)[1])
+        px = ground_to_pixel(pose, tgt40[0], tgt40[1], W, H)
+        est = pixel_to_ground(pose, *px, W, H) if px is not None else None
         if est is None:
             continue
         n_valid += 1
@@ -151,45 +150,60 @@ def main():
     check("orbit max distance err < 15%", d_err_max < 0.15, f"({d_err_max:.2%})")
     check("orbit max compass err < 2deg", c_err_max < 2.0, f"({c_err_max:.3f}deg)")
 
-    # --- 5 guard ray sai -> None + 1 control -> khong None ---
+    # --- Guard: ray sai + control + pose rac tu node untrusted ---
     p = CameraPose(SOLDIER[0], SOLDIER[1], 30.0, -85.0, 60.0, 0.0)   # tilt 5 (gan nadir)
     check("guard alpha<=1 -> None", pixel_to_ground(p, 640, 719, W, H) is None)
     p = CameraPose(SOLDIER[0], SOLDIER[1], 30.0, 5.0, 60.0, 0.0)     # tilt 95 (chui len)
     check("guard alpha>=89 -> None", pixel_to_ground(p, 640, 0, W, H) is None)
     p = CameraPose(SOLDIER[0], SOLDIER[1], 30.0, -30.0, 60.0, 0.0)
-    check("guard u<0 (ngoai frame) -> None", pixel_to_ground(p, -1, 360, W, H) is None)
-    check("guard v>=H (ngoai frame) -> None", pixel_to_ground(p, 640, 720, W, H) is None)
+    check("guard u<0 / v>=H (ngoai frame) -> None",
+          pixel_to_ground(p, -1, 360, W, H) is None and pixel_to_ground(p, 640, 720, W, H) is None)
     p = CameraPose(SOLDIER[0], SOLDIER[1], 30.0, -10.0, 60.0, 0.0)   # tilt 80
     check("guard d>300m -> None", pixel_to_ground(p, 640, 243, W, H) is None)
     check("control d~176m -> khong None", pixel_to_ground(p, 640, 354, W, H) is not None)
 
-    # --- FOV badge: UAV 60m Bac cua linh, heading 180 (chui xuong phi linh) ---
-    uav = m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, 60.0)
-    pose = CameraPose(uav[0], uav[1], 30.0, -30.0, 60.0, 180.0)
-    check("badge target 40m Nam (truoc camera) -> True",
-          point_in_camera_view(pose, m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, -40.0), W, H))
-    check("badge target 100m Bac (sau UAV) -> False",
-          not point_in_camera_view(pose, m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, 100.0), W, H))
-    check("badge target 160m Nam (qua xa, ngoai frame) -> False",
-          not point_in_camera_view(pose, m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, -160.0), W, H))
+    # Vi tri/alt/heading tu node UDP (JSON untrusted) hoac CLI — rac o day nham ra MOI muc tieu.
+    def pose_with(alt=30.0, pitch=-30.0, fov=60.0, hdg=0.0):
+        return CameraPose(SOLDIER[0], SOLDIER[1], alt, pitch, fov, hdg)
 
-    # --- telemetry_from_pixel end-to-end: target 40m Nam -> (40, "Nam", 270) ---
-    tgt = m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, -40.0)
-    px = ground_to_pixel(pose, tgt[0], tgt[1], W, H)
-    tele = telemetry_from_pixel(pose, px, SOLDIER, W, H)
-    check("telemetry dist ~40m", tele is not None and abs(tele[0] - 40.0) < 1.0, f"({tele})")
-    check("telemetry label == Nam", tele is not None and tele[1] == "Nam")
-    check("telemetry angle ~270", tele is not None and abs(tele[2] - 270.0) < 0.01)
+    check("guard alt <= 0 hoac < 5m -> None (0 ep ve vi tri UAV; <5m thi sai so tuyet doi "
+          "cua cao 1-2m thanh >20% tren MOI khoang cach trong khung)",
+          pixel_to_ground(pose_with(alt=-5.0), 640, 360, W, H) is None
+          and pixel_to_ground(pose_with(alt=1.0), 640, 360, W, H) is None
+          and pixel_to_ground(pose_with(alt=5.0), 640, 360, W, H) is not None)
+    check("guard NaN/inf lat lon -> None (fresh() khong loc NaN khac extra())",
+          pixel_to_ground(CameraPose(float("nan"), SOLDIER[1], 30.0, -30.0, 60.0, 0.0),
+                          640, 360, W, H) is None
+          and pixel_to_ground(CameraPose(SOLDIER[0], float("inf"), 30.0, -30.0, 60.0, 0.0),
+                              640, 360, W, H) is None)
+    check("guard NaN alt / NaN heading -> None (so sanh False luon qua guard)",
+          pixel_to_ground(pose_with(alt=float("nan")), 640, 360, W, H) is None
+          and pixel_to_ground(pose_with(hdg=float("nan")), 640, 360, W, H) is None)
+    check("guard fov = 0 / rad thay do (1.0472) / > 178 -> None (am tham cat cao khung anh)",
+          pixel_to_ground(pose_with(fov=0.0), 640, 360, W, H) is None
+          and pixel_to_ground(pose_with(fov=1.0472), 640, 360, W, H) is None
+          and pixel_to_ground(pose_with(fov=179.0), 640, 360, W, H) is None)
+    check("guard pose rac -> badge False", point_in_camera_view(pose_with(alt=0.0), tgt40, W, H) is False)
 
-    # --- uav_heading_deg tu 2 diem GPS ---
-    cur_n = m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, 10.0)   # 10m Bac
-    h = uav_heading_deg(SOLDIER, 100.0, cur_n, 103.0)
-    check("heading 10m Bac dt3s -> 0 (Bac)", h is not None and abs(h) < 0.01, f"({h})")
-    check("heading dt1s (<2s) -> None",
-          uav_heading_deg(SOLDIER, 100.0, cur_n, 101.0) is None)
-    cur_small = m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, 0.5)  # di 0.5m (<2m)
-    check("heading di 0.5m (<2m) -> None",
-          uav_heading_deg(SOLDIER, 100.0, cur_small, 103.0) is None)
+    # --- FOV badge + telemetry end-to-end: UAV 60m Bac linh, heading 180 ( quay xuong phi) ---
+    pose = CameraPose(uav_n[0], uav_n[1], 30.0, -30.0, 60.0, 180.0)
+    b_in = point_in_camera_view(pose, m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, -40.0), W, H)
+    b_behind = point_in_camera_view(pose, m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, 100.0), W, H)
+    b_far = point_in_camera_view(pose, m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, -160.0), W, H)
+    check("badge: truoc camera True | sau UAV False | qua xa False",
+          b_in and not b_behind and not b_far, f"(in={b_in} sau={b_behind} xa={b_far})")
+    tgt_s = m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, -40.0)
+    tele = telemetry_from_pixel(pose, ground_to_pixel(pose, tgt_s[0], tgt_s[1], W, H), SOLDIER, W, H)
+    check("telemetry (40m, Nam, 270)", tele is not None and abs(tele[0] - 40.0) < 1.0
+          and tele[1] == "Nam" and abs(tele[2] - 270.0) < 0.01, f"({tele})")
+
+    # --- uav_heading_deg tu 2 diem GPS (nguong 20m / 4s — xem hang so trong module) ---
+    cur = m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, 25.0)   # 25m Bac
+    h = uav_heading_deg(SOLDIER, 100.0, cur, 105.0)        # dt 5s, di 25m
+    check("heading 25m Bac dt5s -> 0 (Bac)", h is not None and abs(h) < 0.01, f"({h})")
+    check("heading dt3s (<4s) -> None", uav_heading_deg(SOLDIER, 100.0, cur, 103.0) is None)
+    check("heading UAV dung yen (0.5m, dt100s) -> None",
+          uav_heading_deg(SOLDIER, 100.0, m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, 0.5), 200.0) is None)
 
     if failures:
         print(f"\n{len(failures)} check THAT BAI: {failures}")

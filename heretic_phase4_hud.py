@@ -21,106 +21,18 @@ import cv2
 import numpy as np
 import torch
 
-from tactical_height_anchor import (FALLBACK_SCALE, MIN_ANCHOR_BOX_H_PX, SIM_FOV_DEG,
-                                    SIM_UAV_ALT_M, height_anchor_scale, sim_frame_scale)
-from tactical_hud_renderer import WARN_RANGE_M, render_hud
+from tactical_height_anchor import (MIN_ANCHOR_BOX_H_PX, SIM_FOV_DEG, SIM_UAV_ALT_M,
+                                    sim_frame_scale)
+from tactical_hud_renderer import render_hud
 from tactical_slm import TacticalAlertGater, call_ollama, evaluate_alert
+from tactical_targets import (PIXEL_TO_METER, SOLDIER_GPS, build_tactical_data, build_uav_pose,
+                              enemies_payload, minimap_units_from_feed)
 from tactical_telemetry_feed import TelemetryFeed, is_friendly_by_gps, read_soldier_gps
 from tactical_tracker import TrackStore
 from tactical_video_source import open_video_source
 
 FRAME_WIDTH = 1280
 FRAME_HEIGHT = 720
-PIXEL_TO_METER = FALLBACK_SCALE  # fallback m/px; moi box dung object-height anchor
-SOLDIER_GPS = {"lat": 21.0333, "lon": 105.7333, "location": "Tu Liem, Ha Noi"}
-
-
-def is_friendly(t):
-    """HOOK nhan biet dong doi (che do ko telemetry): luon False.
-    Khi --telemetry, main() dung is_friendly_by_gps() thay the (dong doi =
-    nguoi co module GPS NEO-6M, tin hieu con moi trong ban kinh) - dong doi
-    se duoc ve xanh tren HUD/minimap va KHONG bat canh bao SLM."""
-    return False
-
-
-def calculate_tactical_telemetry(box, center_x, center_y, scale):
-    """Khoang cach (m) + huong 4 phuong + goc that (do) tu tam khung den tam box.
-    goc: 0=Dong (phai), 90=Bac (len), 180=Tay (trai), 270=Nam (xuoi duoi) — de minimap dat diem."""
-    import math
-    x1, y1, x2, y2 = box.xyxy[0].tolist()
-    dx = (x1 + x2) / 2 - center_x
-    dy = center_y - (y1 + y2) / 2
-    distance = round(math.sqrt(dx**2 + dy**2) * scale, 1)
-    angle_deg = math.degrees(math.atan2(dy, dx))
-    if -45 <= angle_deg <= 45:
-        direction = "Đông"
-    elif 45 < angle_deg < 135:
-        direction = "Bắc"
-    elif 135 <= abs(angle_deg) <= 180:
-        direction = "Tây"
-    else:
-        direction = "Nam"
-    return distance, direction, angle_deg
-
-
-def build_tactical_data(results, center_x, center_y, scale, model_names, friendly_fn=None,
-                        tracker=None, ts=None):
-    """List box YOLO -> list {target, track_id, distance_m, bearing, approach_mps, box, side}.
-    friendly_fn: ham nhan biet dong doi (None -> het thuc la dich).
-    tracker+ts: TrackStore (Phase 1) — neu co, mo tung track + tinh approach_mps.
-    scale: fallback m/px; moi box tu do dung object-height anchor (class/box_h)."""
-    tactical = []
-    for r in results:
-        for box in r.boxes:
-            class_name = model_names[int(box.cls[0])]
-            x1, y1, x2, y2 = map(int, box.xyxy[0].tolist())
-            box_scale = height_anchor_scale(class_name, y2 - y1, scale)
-            distance, direction, angle_deg = calculate_tactical_telemetry(box, center_x, center_y, box_scale)
-            track_id = int(box.id[0]) if box.id is not None else None
-            t = {
-                "target": class_name,
-                "track_id": track_id,
-                "distance_m": distance,
-                "bearing": direction,
-                "angle_deg": angle_deg,
-                "box": (x1, y1, x2, y2),
-            }
-            if tracker is not None and track_id is not None and ts is not None:
-                tracker.update(track_id, ts, (x1 + x2) / 2, (y1 + y2) / 2, distance, box_scale)
-                t["approach_mps"] = round(tracker.approach(track_id), 2)
-            t["side"] = "friendly" if friendly_fn and friendly_fn(t) else "enemy"
-            tactical.append(t)
-    return tactical
-
-
-def enemies_payload(tactical):
-    """Payload SLM tu cac unit DIC duy nhat (dong doi khong duoc bat canh bao).
-    Mang theo track_id + approach_mps de gater ngat ngan theo track, khong lap."""
-    return {"soldier_gps": SOLDIER_GPS,
-            "detected_threats": [
-                {"target": t["target"], "distance_m": t["distance_m"],
-                 "bearing": t["bearing"], "track_id": t.get("track_id"),
-                 "approach_mps": t.get("approach_mps")}
-                for t in tactical if t.get("side", "enemy") == "enemy"]}
-
-
-def minimap_units_from_feed(feed, soldier_latlon):
-    """Tin hieu GPS -> (uav_frac, gps_units) cho minimap.
-    uav_frac: toa do (fx, fy) trong [0,1], tam = lich, canh = 100m.
-    gps_units: [(dx_m, dy_m, 'friendly')] cac don doi con tin hieu.
-    Khong feed / khong tin hieu: vi tri UAV mo phong, khong dot dong doi."""
-    if feed is None or not soldier_latlon:
-        return (0.15, 0.18), []
-    rel = feed.relative_positions(soldier_latlon)
-    uav = rel.pop("uav", None)
-    if uav:
-        fx = 0.5 + max(-1.0, min(1.0, uav[0] / WARN_RANGE_M)) * 0.5
-        fy = 0.5 - max(-1.0, min(1.0, uav[1] / WARN_RANGE_M)) * 0.5
-        uav_frac = (fx, fy)
-    else:
-        uav_frac = (0.15, 0.18)
-    gps_units = [(dx, dy, "friendly") for dx, dy in rel.values()]
-    return uav_frac, gps_units
 
 
 def make_sim_frame(distance_m, direction, alt_m=SIM_UAV_ALT_M, fov_deg=SIM_FOV_DEG):
@@ -181,6 +93,28 @@ def main():
     parser.add_argument("--heading", type=float, metavar="DEG",
                         help="Heading cua lich, do la ban (0=Bac, 90=Dong, dong chieu kim dong ho) — "
                              "minimap xoay theo huong + ve mũi tên N (mac dinh: North-up)")
+    # --- Geolocation: khoang cach/tu huong tinh tu pose UAV thay vi object-height anchor ---
+    parser.add_argument("--geo", action="store_true",
+                        help="Bat tam giac phan GPS: khoang cach + tu huong tu pose UAV "
+                             "(GPS, cao bay, gimbal pitch, FOV, heading) thay cho object-height "
+                             "anchor. Mac dinh TAT — hanh vi cu nguyen ven")
+    parser.add_argument("--uav-node", default="uav", metavar="ID",
+                        help="node id cua UAV trong feed GPS (mac dinh 'uav')")
+    parser.add_argument("--cam-alt", type=float, metavar="M",
+                        help="Cao bay UAV (m) nhap tay — uu tien hon alt do node gui. Khong dat "
+                             "thi dung alt tu node, cuoi cung la gia tri nominal (khong do that)")
+    parser.add_argument("--cam-fov", type=float, metavar="DEG",
+                        help="FOV ngang camera UAV (do, 2-178) — mac dinh nominal 60. Do theo "
+                             "NGANG, khong phai chuan; nhap rad se bi tu choi")
+    parser.add_argument("--cam-pitch", type=float, metavar="DEG",
+                        help="Gimbal pitch UAV (do; 0 = ngang, am = chui xuong) — mac dinh nominal -30")
+    parser.add_argument("--uav-heading", type=float, metavar="DEG",
+                        help="La ban MUI CAMERA UAV (0=Bac, 90=Dong) nhap tay. KHAC --heading o tren "
+                             "(do la heading cua lich, chi de xoay minimap). Dat khi node khong gui "
+                             "hdg va UAV bay cham khong du 20m/10s de tu tinh tu 2 diem GPS")
+    parser.add_argument("--sim-seconds", type=float, default=0.0, metavar="S",
+                        help="Chay --sim IT NHAT S giay (lap lai vong 16 khung); 0 = mot vong. "
+                             "Mot vong chi ~2s nen mac dinh khong du de node GPS gui du 20m")
     args = parser.parse_args()
 
     # Toa do lich: --gps-port (phan cuong) > --soldier-gps (thua tay) > muc dinh
@@ -214,26 +148,60 @@ def main():
     gater = TacticalAlertGater()
     tracker = TrackStore()
 
+    # Pose UAV tinh lai moi khung (GPS cap nhat 1Hz). Chi log khi TRANG THAI DOI: log moi
+    # khung = ~30 dong/giay, con log mot lan luc vao thi khong bao gio thay duoc OFF -> ON
+    # vi heading can UAV bay >= 20m truoc khi giai duoc tu 2 diem GPS.
+    geo_hist = []
+    geo_state = None
+
+    def log_geo(pose, note):
+        """In 1 dong khi geolocation chuyen trang thai. `note` la nguon cao bay
+        (cli/udp/nominal) khi ON, ly do khi OFF — 'nominal' = cao chua do that."""
+        nonlocal geo_state
+        if not args.geo:
+            return
+        on = pose is not None
+        if on == geo_state:
+            return
+        geo_state = on
+        if on:
+            print(f"[GEO] ON alt={pose.alt_m:.1f}m (nguon {note}) "
+                  f"pitch={pose.pitch_deg:.0f} fov={pose.fov_deg:.0f} "
+                  f"heading={pose.heading_deg:.0f} do — bo qua object-height anchor")
+        else:
+            print(f"[GEO] OFF — dung object-height anchor: {note}")
+
     if args.sim:
         sim_box = None
         flash_left = 0
+        sim_t0 = time.time()
         print("[SIM] HUD hop thanh: binh lanh tiep can huong Tay 95m -> 1m")
-        for distance in [95, 90, 85, 75, 65, 55, 45, 35, 25, 15, 9, 8, 7, 5, 3, 1]:
-            frame, sim_box = make_sim_frame(distance, "Tây")
-            t = {"target": "soldier", "distance_m": distance,
-                 "bearing": "Tây", "angle_deg": 180, "box": sim_box}
-            t["side"] = "friendly" if friendly_fn and friendly_fn(t) else "enemy"
-            tactical = [t]
-            alert = evaluate_alert(enemies_payload(tactical), gater, use_slm=args.slm)
-            flash_left = 3 if alert else max(0, flash_left - 1)  # flash 3 khung
-            uav_frac, gps_units = minimap_units_from_feed(feed, soldier_latlon)
-            out = render_hud(frame, tactical, alert, time.time(), uav_frac, gps_units,
-                             flash=flash_left > 0, heading_deg=heading_deg)
-            tag = "alert" if alert else "quiet"
-            path = f"sim_hud_{distance}m_{tag}.png"
-            cv2.imwrite(path, out)
-            print(f"[{distance}m] {tag}: {alert or '-'} -> {path}")
-            time.sleep(0.1)
+        # --sim-seconds la thoi luong TOI THIEU, khong phai canhhon: mot vong 16 khung chi
+        # mat ~2s, khong du de node GPS gui du 20m nen heading chua giai duoc. 0 = mot vong.
+        while True:
+            for distance in [95, 90, 85, 75, 65, 55, 45, 35, 25, 15, 9, 8, 7, 5, 3, 1]:
+                # Chi de chung minh vong goi khong crash + log trang thai: o --sim khong co
+                # UAV that bay tren dau nen ap tam giac phan GPS vao khung hop thanh vo nghia.
+                uav_pose, geo_note = (build_uav_pose(feed, args, args.uav_node, geo_hist, time.time())
+                                      if args.geo else (None, ""))
+                log_geo(uav_pose, geo_note)
+                frame, sim_box = make_sim_frame(distance, "Tây")
+                t = {"target": "soldier", "distance_m": distance,
+                     "bearing": "Tây", "angle_deg": 180, "box": sim_box}
+                t["side"] = "friendly" if friendly_fn and friendly_fn(t) else "enemy"
+                tactical = [t]
+                alert = evaluate_alert(enemies_payload(tactical), gater, use_slm=args.slm)
+                flash_left = 3 if alert else max(0, flash_left - 1)  # flash 3 khung
+                uav_frac, gps_units = minimap_units_from_feed(feed, soldier_latlon)
+                out = render_hud(frame, tactical, alert, time.time(), uav_frac, gps_units,
+                                 flash=flash_left > 0, heading_deg=heading_deg)
+                tag = "alert" if alert else "quiet"
+                path = f"sim_hud_{distance}m_{tag}.png"
+                cv2.imwrite(path, out)
+                print(f"[{distance}m] {tag}: {alert or '-'} -> {path}")
+                time.sleep(0.1)
+            if args.sim_seconds <= 0 or time.time() - sim_t0 >= args.sim_seconds:
+                break
         if feed:
             feed.stop()
         return
@@ -269,7 +237,9 @@ def main():
     if yolo_quantize == 16:
         print("[INFO] FP16 (half precision) da bat - tang FPS tren GPU")
     flash_left = 0
-    cx = cy = None  # lay tu khung dau tien → hoat dong voi moi resolution
+    cx = cy = None   # lay tu khung dau tien → hoat dong voi moi resolution
+    frame_wh = None  # kich thuoc that cua khung anh — pixel -> duong ray can chinh no nay
+    geo_used = geo_fallback = 0
     fps_n, fps_t0 = 0, time.time()
     while cap.isOpened():
         success, frame = cap.read()
@@ -278,11 +248,23 @@ def main():
         if cx is None:  # khung dau tien: doc kich thuoc thuc te
             h, w = frame.shape[:2]
             cx, cy = w // 2, h // 2
+            frame_wh = (w, h)
         results = model.track(frame, persist=True, tracker="bytetrack.yaml",
                               stream=False, verbose=False, device=yolo_device,
                               quantize=yolo_quantize)
+        uav_pose, geo_note = (build_uav_pose(feed, args, args.uav_node, geo_hist, time.time())
+                              if args.geo else (None, ""))
+        log_geo(uav_pose, geo_note)
         tactical = build_tactical_data(results, cx, cy, PIXEL_TO_METER, model.names,
-                                       friendly_fn, tracker=tracker, ts=time.time())
+                                       friendly_fn, tracker=tracker, ts=time.time(),
+                                       pose=uav_pose, soldier_latlon=soldier_latlon,
+                                       frame_wh=frame_wh)
+        if args.geo:
+            for t in tactical:
+                if t["geo"]:
+                    geo_used += 1
+                else:
+                    geo_fallback += 1
         tracker.prune()
         alert = evaluate_alert(enemies_payload(tactical), gater, use_slm=args.slm)
         flash_left = 3 if alert else max(0, flash_left - 1)  # flash 3 khung (~100ms @30fps, khong am)
@@ -300,6 +282,9 @@ def main():
 
     cap.release()
     cv2.destroyAllWindows()
+    if args.geo:
+        print(f"[GEO] Tong ket: {geo_used} muc tieu tinh bang tam giac phan GPS / "
+              f"{geo_fallback} fallback ve object-height anchor")
     if feed:
         feed.stop()
 

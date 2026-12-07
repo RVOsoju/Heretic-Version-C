@@ -14,9 +14,10 @@ import time
 import cv2
 import numpy as np
 
-from heretic_phase4_hud import enemies_payload, make_sim_frame, minimap_units_from_feed
+from heretic_phase4_hud import make_sim_frame
 from tactical_hud_renderer import render_hud
 from tactical_slm import TacticalAlertGater, evaluate_alert, template_alert
+from tactical_targets import enemies_payload, minimap_units_from_feed
 from tactical_telemetry_feed import (EARTH_M_PER_DEG_LAT, TelemetryFeed,
                                      is_friendly_by_gps)
 
@@ -134,6 +135,19 @@ def main():
                          flash=True)
     # ~100ms = 3 khung @30fps (flash_left = 3 trong heretic_phase4_hud.py)
     check("AC4 flash overlay thay doi frame", not np.array_equal(base, flashed))
+
+    # --- Truong optional "alt" trong payload UDP (additive: payload cu khong gui van chay) ---
+    rel_before = feed.relative_positions(SOLDIER)
+    tx.sendto(json.dumps({"id": "uav", "lat": uav[0], "lon": uav[1],
+                          "t": time.time(), "alt": 30.0, "hdg": "rac"}).encode(),
+              ("127.0.0.1", TEST_PORT))
+    time.sleep(0.4)
+    check("payload co alt -> extra('uav','alt') == 30.0", feed.extra("uav", "alt") == 30.0,
+          f"({feed.extra('uav', 'alt')})")
+    check("payload cu (ally-1, khong gui alt) -> extra None", feed.extra("ally-1", "alt") is None)
+    check("field rac (hdg='rac') -> bo truong do, giu alt + vi tri khong doi",
+          feed.extra("uav", "hdg") is None and feed.extra("uav", "alt") == 30.0
+          and feed.fresh("uav") is not None and feed.relative_positions(SOLDIER) == rel_before)
 
     tx.close()
     feed.stop()

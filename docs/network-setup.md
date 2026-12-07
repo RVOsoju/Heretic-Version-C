@@ -376,6 +376,13 @@ thấy **window UxPlay**, không phải camera:
 > **KHÔNG** đếm trong app DJI Fly trên điện thoại. Nếu không, `NOMINAL_FOV_DEG` sẽ
 > không khớp với pixel mà `pixel_to_ground()` nhận → số đẹp nhưng sai.
 
+> **Ghi rõ khi đo (thêm 04/12, từ review):** spec camera thường công bố **FOV chéo
+> (diagonal)**, còn `focal_px()` giả định **FOV ngang (horizontal)**. Lấy nhầm số chéo
+> → `f_px` lớn hơn thực → `alpha` nhỏ hơn → **mọi khoảng cách đều thiếu**, lệch hệ thống
+> chứ không phải noise. Ghi kèm vào biên bản B1: **(1)** ngang hay chéo, **(2)** độ phân
+> giải clip thật, **(3)** kích thước window UxPlay trên laptop — vì `f_px` tính theo pixel
+> của **window**, không phải của cảm biến.
+
 ### 7.4 Latency — ngân sách (ước tính, **chưa đo**)
 
 | Chặng | Ước tính |
@@ -400,6 +407,16 @@ qua đường này. Ba phương án:
 | **T1** | `udp_position_sender.py` chạy trên laptop (`--id uav`) | 0đ, 0 phút, code đã có; đủ cho demo + slides | **Giả** — không phải GPS thật; phải ghi rõ trong báo cáo/bảo vệ |
 | **T2** | ESP32 + NEO-6M gắn lên Mini 2 (`hardware-bom.md` §3) | GPS + alt **thật**, đúng kiến trúc đề xuất | +25g → **Mini 2 vượt 250g → phải đăng ký**; phải tìm nguồn 5V + điểm bắt vít trên khung Mini 2 (khó, khung rất nhỏ); W8 mới có linh kiện |
 | **T3** | Đọc telemetry **từ hình** (OCR vùng số trên DJI Fly trong window UxPlay) | 0đ, dữ liệu **thật** | Fragile (đổi font/nền là hỏng); OCR ~1Hz nên không ảnh hưởng FPS; **chưa ai làm** |
+
+**→ CHỌN T2 (user, 04/12):** GPS thật, đúng kiến trúc đề xuất. Hệ quả đã nhận:
+**+25 g → Mini 2 vượt 250 g → phải đăng ký bay.** Blocker kỹ thuật còn lại (nguồn —
+Mini 2 không có FC/BEC để chạm vào) và 3 phương án cấp nguồn: xem
+`hardware-bom.md` §3. **Linh kiện chưa về** (user đặt 04/12) → đây là việc W8, không
+block W7 (W7 chạy sim + T1 tạm khi demo trong nhà).
+
+**Lưu ý khi triển khai T2:** ESP32 phải join hotspot `heretic` (2,4 GHz). OcuSync ép
+5,8 GHz (§7.1) nên hết tranh băng, nhưng đây là **client WiFi thứ 3** cùng lúc với
+iPhone + laptop → kiểm tra hotspot Windows giữ nổi 3 client khi bay (Part 4.5).
 
 ### 7.6 MAVLink / QGroundControl: DEAD END cho Mini 2
 

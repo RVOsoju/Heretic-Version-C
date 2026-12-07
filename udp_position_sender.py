@@ -9,6 +9,7 @@ Chay tren node 2 (dien thoai/laptop 2), trong mang rieng voi laptop:
   .venv/bin/python udp_position_sender.py --target 192.168.137.1
   .venv/bin/python udp_position_sender.py --id uav --speed 3.0 --offset-m 40
   .venv/bin/python udp_position_sender.py --duration 60   # phat 60s roi dung
+  .venv/bin/python udp_position_sender.py --id uav --alt 30 --hdg 137  # + truong optional
 """
 import argparse
 import json
@@ -66,22 +67,35 @@ def main():
                         help="gian cach giay/goi (mac dinh 1Hz)")
     parser.add_argument("--duration", type=float, default=0.0,
                         help="so giay phat (0 = den khi Ctrl+C)")
+    parser.add_argument("--alt", type=float, default=None,
+                        help="cao bay (m) gui kem trong payload; khong dat thi khong gui key")
+    parser.add_argument("--hdg", type=float, default=None,
+                        help="la ban (deg) gui kem trong payload; khong dat thi khong gui key")
     args = parser.parse_args()
+
+    # Truong optional chi xuat hien khi duoc dat: node/gui nhan cu khong biet alt/hdg
+    # van doc duoc payload (tactical_telemetry_feed.OPTIONAL_FIELDS) — khong pha tuong thich.
+    extra_keys = {}
+    if args.alt is not None:
+        extra_keys["alt"] = args.alt
+    if args.hdg is not None:
+        extra_keys["hdg"] = args.hdg
 
     start = offset(args.lat, args.lon, args.bearing, args.offset_m)
     sim = PositionSim(start[0], start[1], args.bearing, args.speed)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     end_t = time.time() + args.duration if args.duration > 0 else None
+    opt = "".join(f", {k}={v:g}" for k, v in extra_keys.items())  # in ra dung thu gui
     print(f"[NODE] {args.id}: phat 1/{args.interval:g}s -> {args.target}:{args.port} "
-          f"(bat dau {args.offset_m:.0f}m, {args.speed} m/s, huong {args.bearing:.0f} do)")
+          f"(bat dau {args.offset_m:.0f}m, {args.speed} m/s, huong {args.bearing:.0f} do{opt})")
     try:
         while True:
             now = time.time()
             if end_t is not None and now >= end_t:
                 break
             lat, lon = sim.position_at(now)
-            sock.sendto(json.dumps({"id": args.id, "lat": lat, "lon": lon,
-                                    "t": now}).encode(), (args.target, args.port))
+            pkt = {"id": args.id, "lat": lat, "lon": lon, "t": now, **extra_keys}
+            sock.sendto(json.dumps(pkt).encode(), (args.target, args.port))
             print(f"[{now - sim.t0:6.1f}s] {args.id} {lat:.6f} {lon:.6f}")
             time.sleep(args.interval)
     except KeyboardInterrupt:

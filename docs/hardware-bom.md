@@ -47,12 +47,30 @@ Hệ thống gồm 3 node:
 |---|-----------|----------|----------|
 | 12 | Module LoRa SX1276 915 MHz (M5Stack hoặc RFM95) | 2 | Thay UDP khi bay ra ngoài vùng phủ WiFi: flycam ↔ lính trao đổi vị trí trực tiếp, không cần mạng |
 | 13 | Anten LoRa 915 MHz (jack 3,5 mm) | 2 | Kèm mỗi module LoRa ở trên |
+| 14 | Module la bàn **QMC5883L** (I²C, ~2 g, ~30k) | 1 | **Node UAV T2.** NEO-6M chỉ có GPS, không có la bàn → HUD phải suy heading từ *hướng bay* (2 điểm GPS cách nhau ≥ 20 m). Hướng bay ≠ hướng camera: người lái xoay nòng độc lập thì geolocation sai một góc cố định, UAV đứng yên thì geolocation tắt. Có la bàn → gửi trường `hdg` trong payload (§5) → hết phụ thuộc hướng bay |
 
 > Khi cần LoRa, `TelemetryFeed` giữ nguyên — chỉ thêm tầng nhận LoRa rồi đổ dữ liệu vào cùng dict `_latest`.
+
+> **Ưu tiên khi chỉ đặt được một món cho node UAV:** #14 rẻ và nhẹ nhất bảng, nhưng là mục
+> duy nhất đóng lại một **giới hạn chức năng** — các mục còn lại chỉ mở rộng tầm/jitter.
+> Đã chốt 07/12: chấp nhận giới hạn heading, thêm la bàn nếu còn kịp đặt.
 
 ---
 
 ## 3. Sơ đồ nối — Node FLYCAM (ESP32 + NEO-6M)
+
+> **⚠ Blocker nguồn khi gắn lên DJI Mini 2 (lựa chọn T2, chốt 04/12):** sơ đồ dưới giả
+> định có **BEC 5 V từ flight controller**. **Mini 2 không có** — pin là pack kín riêng,
+> không có FC để chạm vào, cổng USB-C trên thân chỉ để **sạc** (chưa verify có cấp ra
+> được 5 V không). Trước khi lắp phải chốt nguồn theo 1 trong 3 cách:
+> **(a)** pin LiPo riêng cho node (~500 mAh, ~8 g) — sạch điện, không chạm pin drone,
+> nhưng cộng thêm khối lượng; **(b)** hạ nguồn từ pin drone 7,2 V qua LM2596 — phải mở
+> pack → **mất bảo hành + rủi ro chập**; **(c)** kiểm tra USB-C có output 5 V không.
+> Khối lượng ~25 g khiến Mini 2 (249 g) **vượt ngưỡng 250 g → phải đăng ký** (user đã
+> nhận, PDR §9). Ngoài ra: NEO-6M phải đặt nơi **thoáng tín hiệu GPS** và xa ăng-ten
+> OcuSync; ESP32 phải join hotspot `heretic` 2,4 GHz (OcuSync ép 5,8 GHz nên hết tranh
+> băng) — kiểm tra tầm WiFi thực tế ở khoảng cách 100–150 m trước khi tin.
+> Chi tiết đường truyền: `network-setup.md` PART 7.
 
 ```
 BEC 5 V (FC flycam) ──► LM2596 (vặn ra 3,3 V)
@@ -120,6 +138,23 @@ Firmware riêng (Arduino/C++) — **chưa viết**, sẽ viết ngay khi có ESP
 
    - `id`: `"uav"` (hoặc id của đồng đội nếu sau này gắn thêm node).
    - `t`: timestamp giây (epoch) tại thời điểm phát.
+   - **Tuỳ chọn:** `alt` (mét, cao bay) và `hdg` (độ, la bàn UAV). Chỉ gửi khi đo được.
+     Node **không** gửi hai trường này vẫn chạy bình thường — bên nhận không bắt buộc
+     có, và trường lạ bị bỏ qua.
+
+   | Trường | Ai gửi | Không có thì sao |
+   |---|---|---|
+   | `lat`/`lon`/`t` | bắt buộc | mất tín hiệu > 5 s → geolocation tắt, rơi về object-height anchor |
+   | `alt` | node UAV (baro hoặc GPS) | dùng `--cam-alt` nhập tay; cuối cùng là **30 m nominal** (chưa đo thật). Cao bay sai sẽ nhân khoảng cách của **mọi** mục tiêu cùng một hệ số, nên log `[GEO] ON ... (nguon nominal)` phải được để ý |
+   | `hdg` | node **có la bàn** | UAV tự bay ≥ 20 m trong cửa sổ 10 s để suy heading từ 2 điểm GPS; hoặc `--uav-heading` nhập tay |
+
+   > **Ghi chú cho cấu hình T2 (ESP32 + NEO-6M):** NEO-6M chỉ có GPS, **không có la bàn**,
+   > nên `hdg` sẽ không bao giờ được gửi. HUD phải lấy heading từ **hướng bay** (2 điểm GPS
+   > cách nhau ≥ 20 m). Đây là hướng UAV *bay*, không phải hướng *camera nhắm* — nếu người
+   > lái xoay máy quay độc lập với hướng bay thì geolocation sai một góc cố định; khi đó
+   > nhập `--uav-heading`. Muốn hết phụ thuộc, thêm la bàn **QMC5883L** (mục #14 ở §2)
+   > rồi gửi `hdg`, hoặc nhận `hdg` từ DJI Fly.
+
 3. **Gán IP tĩnh cho laptop** (DHCP reservation trong router) để ESP32 không mất liên kết khi IP đổi.
 4. Nếu GPS chưa fix (trường `GPRMC` = `V`/`N`): **không gửi**, tránh phủ vị trí cũ bằng dữ liệu rác.
 

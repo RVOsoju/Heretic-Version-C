@@ -73,7 +73,7 @@ xuống/tilt trước, target cách 10–50m ≈ 20–60 px.
 - Mesh đa lính / node RPi–Jetson / NPU trên UAV — **Tier C** (kiến trúc mesh-ready: model `Track`, `TelemetryFeed` là điểm hội tụ).
 - Triển khai thật: anti-jam, rugged, mật mã đầy đủ, nguồn điện >2h.
 - **Thermal ban đêm** — Phase 6, không tính trong done.
-- Khoảng cách **đo** thật (stereo/ToF/LiDAR) — W2: object-height anchor (±15–25%); từ W7: **tam giác phân GPS từ UAV** (±10–15%); stereo/ToF = Phase 6.
+- Khoảng cách **đo** thật (stereo/ToF/LiDAR) — W2: object-height anchor (±15–25%); từ W7: **tam giác phân GPS từ UAV** (±10–15% — *median, xem ghi chú cuối §5 trước khi trích dẫn*); stereo/ToF = Phase 6.
 - CQB <10m, nhóm mục tiêu di chuyển rất nhanh — YOLO không hứa.
 - Target 0,2s cho SLM — **không đạt được** (floor ~0,4s qua Ollama API, đã đo).
 - **Log đường bay UAV** — bỏ 02/12 (không thấy mục đích hữu dụng; DJI Fly đã ghi position + map Mini 2).
@@ -93,6 +93,18 @@ xuống/tilt trước, target cách 10–50m ≈ 20–60 px.
 | AC9 | VRAM 4GB | `nvidia-smi -l 1` 30s đầu chạy full; cố tình OOM | <3,8GB ổn định; `--cpu` khởi động lại bình thường |
 | AC10 | Câu cảnh báo | Log `--sim` | template: 0ms, luôn hoạt động (không phụ thuộc Ollama); SLM optional: <1,5s/call (warm), câu ≤12 từ, tiếng Việt |
 | AC11 | Demo end-to-end | Kịch bản demo 10 phút (§7) chạy một lượt | Không interrupt; đủ kênh cảnh báo |
+
+> **Ghi chú độ chính xác khoảng cách từ W7 (tam giác phân GPS — đo 04/12).** Con số
+> "±10–15%" ở S1/§4 là **median, không phải bảo đảm ở mọi geometry**. Monte-Carlo (ground
+> truth 100 m, UAV 60 m quanh lính): median **2.9%** (pitch σ1°, alt σ1 m) → **7.6%**
+> (pitch σ3°, alt σ2 m, pixel σ5 px). Nhưng chia theo lớp mới thấy vấn đề: **54% mẫu trong
+> vùng phủ nằm ở băng α > 70°** (rìa xa) mà **median riêng của băng này đã 14.1%** — sát
+> ngưỡng; băng α 45–70° (46% mẫu) median 4.8% / p90 11.9%. Nguyên nhân giải tích:
+> `Δd/d ≈ 2·Δpitch_rad / sin(2α)` phình khi α → 90°, nên **đuôi p90 < 15% chỉ đạt khi gimbal
+> pitch được hiệu chuẩn σ ≲ 1.5°**; với σ3° (chưa đo) p90 ~30%. Đây là lý do **B1** (đo FOV
+> + alt + pitch thật, **qua đường mirror UxPlay** chứ không phải trong app DJI Fly trên
+> điện thoại) là điều kiện tiên quyết trước khi tin số khoảng cách ở hiện trường.
+> Chi tiết + bảng phát hiện review: `plans/261204-1611-w7-geolocation-radar-follow/phase-01-geolocation-math.md`.
 
 ## 6. Non-functional requirements
 
@@ -152,7 +164,7 @@ xuống/tilt trước, target cách 10–50m ≈ 20–60 px.
 
 1. **Downlink video** — ĐÃ RÕ: i1 Pro = **WiFi → app phone**; Mini 2 = **OcuSync → RC-N1 → cáp USB → DJI Fly** (sửa 04/12 — trước đây ghi "WiFi → app phone" cho cả hai, sai vì RC-N1 không phát WiFi). Cả hai → bridge **AirPlay → laptop (iPhone, sửa 19/11 — scrcp Android-only)**. Chi tiết + 5 mục chưa verify: `network-setup.md` PART 7.
 2. ~~**DJI Virtual Port** (Mini 2) có GOTO/waypoint ổn định không?~~ **ĐÃ ĐÓNG 04/12 = KHÔNG.** DJI không dùng MAVLink + Mobile SDK không hỗ trợ Mini 2 → **variant A (upload mission tự động) loại**, chỉ làm variant B (bay tay theo route gợi ý + HUD chỉ hướng). Chi tiết `network-setup.md` §7.6.
-3. **Telemetry UAV (lat/lon/alt) đi đường nào?** (mới 04/12) — AirPlay chỉ mang **video**; node `uav` cần UDP 8888. Ba phương án đang mở: **T1** sender giả trên laptop (0đ, demo được nhưng không phải GPS thật) / **T2** ESP32+NEO-6M gắn lên Mini 2 (thật nhưng +25g → **vượt 250g phải đăng ký**) / **T3** OCR số telemetry từ hình (thật, fragile). Xem `network-setup.md` §7.5.
+3. ~~**Telemetry UAV (lat/lon/alt) đi đường nào?**~~ **ĐÃ CHỌN T2 (user, 04/12):** ESP32 + NEO-6M gắn lên Mini 2 → GPS/alt **thật**, đúng kiến trúc đề xuất. Đã nhận hệ quả **+25 g → vượt 250 g → phải đăng ký bay**. **Blocker còn mở: nguồn** — Mini 2 không có FC/BEC chạm được (3 phương án: pin LiPo riêng / hạ từ pin drone 7,2 V qua LM2596 / USB-C output) → `hardware-bom.md` §3. Linh kiện chưa về (đặt 04/12) → việc W8; W7 chạy sim + T1 tạm khi demo trong nhà. So sánh 3 phương án: `network-setup.md` §7.5.
 4. Có sẵn **SIM 4G/data** nào không (nếu không → chỉ dùng WiFi riêng)?
 5. Module rung (haptic) có được cấp thêm sau này không?
 6. **Nguồn ảnh class `soldier`** (B9) — **đã có 2 nguồn cụ thể (user tìm 26/10): Mendeley ~8k + Roboflow ~4.8k** → verify W3d3 (license + spot-check label + tham số thu) trước train W4; footage i1 Pro tự quay = bonus domain-adapt.
