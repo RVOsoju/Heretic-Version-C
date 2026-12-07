@@ -36,6 +36,16 @@ from tactical_video_source import open_video_source
 FRAME_WIDTH = 1280
 FRAME_HEIGHT = 720
 
+# Dong ho AO cho --sim, KHONG phai wall clock. Mot vong 16 khung that su chi mat ~1.6s
+# nen EMA blip (tau 0.4s) tre ~v*tau ≈ 24m voi van toc 59 m/s → blip trong PNG sai
+# khoang cach ma ten file dang ghi. Buoc 1.0s cho a = 1-exp(-1/0.4) = 0.918, do tre
+# con duoi 1m. Base 0.0: buoc 1.0s la boi so cua chu ky nhap chop 2Hz nen phase bi
+# alias thanh hang so; base 0 dat phase do dung luc BAT de banner hien chu trong moi
+# PNG. Clock ao cung lam PNG tai lap hieng byte → chay lai --sim khong lam bien 16
+# anh dang track (wall clock thi lan chay sau cho phase nhap khac, anh doi cho).
+SIM_FRAME_DT_S = 1.0
+SIM_T0_S = 0.0
+
 
 def make_sim_frame(distance_m, direction, alt_m=SIM_UAV_ALT_M, fov_deg=SIM_FOV_DEG):
     """Khung hinh hop thanh 1280x720 + mot 'dich' (person) di den gan theo khoang cach.
@@ -80,9 +90,14 @@ def main():
                         help="Chay YOLO FP16 (half precision) - tang FPS tren GPU (chi CUDA, khong CPU)")
     parser.add_argument("--slm", action="store_true",
                         help="Bat SLM Ollama cho cau canh bao (mac dinh: template, khong can Ollama)")
-    parser.add_argument("--model", metavar="WEIGHT", default="yolo26n.pt",
-                        help="Duong dan weight YOLO .pt hoac .engine (mac dinh yolo26n.pt; "
-                             "duoc: weights/yolo26s-military-8c-k2.pt hoac .engine tu export_trt_engine.py)")
+    parser.add_argument("--model", metavar="WEIGHT",
+                        default="weights/yolo26s-military-6c-1280.pt",
+                        help="Duong dan weight YOLO .pt hoac .engine. Mac dinh la weight 6-class "
+                             "tot nhat da train (mAP50 0.763, soldier recall 0.908, 30-35 FPS tren "
+                             "laptop voi --fp16). KHONG dung yolo26n.pt (COCO-80): COCO khong co "
+                             "lop soldier cung khong co military_vehicle nen hai lop alert chinh "
+                             "cua HUD khong bao gio fire, lai con co bus/boat khong thuoc bat ki "
+                             "danh sach loc nao -> ve box 'DICH' ma im lang tren minimap")
     parser.add_argument("--video", metavar="PATH",
                         help="Test voi video file thay vi webcam (vd: assets/bus-360p.mp4, clip UAV thuc)")
     parser.add_argument("--source", choices=["webcam", "rtsp", "uvc", "file", "window"],
@@ -177,7 +192,8 @@ def main():
     if args.sim:
         sim_box = None
         flash_left = 0
-        sim_t0 = time.time()
+        sim_wall_t0 = time.time()  # wall clock: chi de do --sim-seconds, khong lien quan render
+        sim_frame_i = 0            # index khung -> dong ho ao SIM_T0_S + i*SIM_FRAME_DT_S
         print("[SIM] HUD hop thanh: binh lanh tiep can huong Tay 95m -> 1m")
         # --sim-seconds la thoi luong TOI THIEU, khong phai canhhon: mot vong 16 khung chi
         # mat ~2s, khong du de node GPS gui du 20m nen heading chua giai duoc. 0 = mot vong.
@@ -195,17 +211,19 @@ def main():
                 tactical = [t]
                 alert = evaluate_alert(enemies_payload(tactical), gater, use_slm=args.slm)
                 flash_left = 3 if alert else max(0, flash_left - 1)  # flash 3 khung
-                uav_frac, gps_units = minimap_units_from_feed(feed, soldier_latlon)
-                now = time.time()
+                gps_units = minimap_units_from_feed(feed, soldier_latlon)
+                now = SIM_T0_S + sim_frame_i * SIM_FRAME_DT_S
+                sim_frame_i += 1
                 blips = frame_blips(blip_store, tactical, DANGEROUS_TARGETS, gps_units, now)
-                out = render_hud(frame, tactical, alert, now, uav_frac, gps_units,
-                                 flash=flash_left > 0, heading_deg=heading_deg, blips=blips)
+                out = render_hud(frame, tactical, alert, now, gps_units,
+                                 flash=flash_left > 0, heading_deg=heading_deg,
+                                 blips=blips, dangerous_targets=DANGEROUS_TARGETS)
                 tag = "alert" if alert else "quiet"
                 path = f"sim_hud_{distance}m_{tag}.png"
                 cv2.imwrite(path, out)
                 print(f"[{distance}m] {tag}: {alert or '-'} -> {path}")
                 time.sleep(0.1)
-            if args.sim_seconds <= 0 or time.time() - sim_t0 >= args.sim_seconds:
+            if args.sim_seconds <= 0 or time.time() - sim_wall_t0 >= args.sim_seconds:
                 break
         if feed:
             feed.stop()
@@ -273,12 +291,13 @@ def main():
         tracker.prune()
         alert = evaluate_alert(enemies_payload(tactical), gater, use_slm=args.slm)
         flash_left = 3 if alert else max(0, flash_left - 1)  # flash 3 khung (~100ms @30fps, khong am)
-        uav_frac, gps_units = minimap_units_from_feed(feed, soldier_latlon)
+        gps_units = minimap_units_from_feed(feed, soldier_latlon)
         now = time.time()
         blips = frame_blips(blip_store, tactical, DANGEROUS_TARGETS, gps_units, now)
         cv2.imshow("Heretic Tactical HUD - Phase 4",
-                   render_hud(frame, tactical, alert, now, uav_frac, gps_units,
-                              flash=flash_left > 0, heading_deg=heading_deg, blips=blips))
+                   render_hud(frame, tactical, alert, now, gps_units,
+                              flash=flash_left > 0, heading_deg=heading_deg,
+                              blips=blips, dangerous_targets=DANGEROUS_TARGETS))
         fps_n += 1
         if fps_n % 30 == 0:  # bao FPS moi 30 khung de do realtime
             fps = fps_n / (time.time() - fps_t0)

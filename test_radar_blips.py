@@ -18,8 +18,8 @@ import sys
 
 import numpy as np
 
-from tactical_hud_renderer import (BLUE, BLUE_DIM, MINIMAP_SIZE, RED, RED_DIM, WARN_RANGE_M,
-                                   _rot_xy, draw_minimap, render_hud)
+from tactical_hud_renderer import (BLUE, BLUE_DIM, CIVILIAN, MINIMAP_SIZE, RED, RED_DIM,
+                                   WARN_RANGE_M, _rot_xy, draw_minimap, render_hud)
 from tactical_radar_blips import (AFTERGLOW_S, BEARING_ANGLE, EMA_TAU_S, STALE_LIVE_S,
                                   STATE_FADING, STATE_LIVE, BlipStore, blips_from_legacy,
                                   enemy_blips, frame_blips, polar_to_enu)
@@ -30,8 +30,6 @@ S = MINIMAP_SIZE
 OX, OY = W - S - 12, 12
 CX, CY = OX + S // 2, OY + S // 2
 PPM = (S / 2 - 12) / WARN_RANGE_M
-# Day cham UAV (mac dinh gan tam) ra duoi cung map: khong chen vao vi tri blip test
-UAV_FAR = (0.5, 0.995)
 
 
 def full_red(frame):
@@ -180,7 +178,7 @@ def main():
 
     # --- Renderer: pixel that su ---
     f = np.zeros((H, W, 3), np.uint8)
-    draw_minimap(f, [(0.0, 40.0, "enemy", STATE_LIVE)], uav_frac=UAV_FAR)
+    draw_minimap(f, [(0.0, 40.0, "enemy", STATE_LIVE)])
     ex, ey = int(CX), int(CY - 40.0 * PPM)
     check("blip 40m Bac -> cham dan dung pixel", tuple(int(v) for v in f[ey, ex]) == RED,
           f"(pixel={tuple(int(v) for v in f[ey, ex])})")
@@ -188,7 +186,7 @@ def main():
           f"({full_red(f)} px)")
 
     f = np.zeros((H, W, 3), np.uint8)
-    draw_minimap(f, [(0.0, 40.0, "enemy", STATE_FADING)], uav_frac=UAV_FAR)
+    draw_minimap(f, [(0.0, 40.0, "enemy", STATE_FADING)])
     check("fading = RONG (khong con cham dan)", full_red(f) == 0, f"({full_red(f)} px)")
     check("fading = vien do dim o ban kinh 6", dim_red(f) > 5, f"({dim_red(f)} px)")
     check("ma fading khac ma live (phan biet duoc 'vo hinh' vs 'that su rut lui')",
@@ -196,11 +194,11 @@ def main():
 
     # --- Heading-up: dich o huong bay phai nam len tren map ---
     f = np.zeros((H, W, 3), np.uint8)
-    draw_minimap(f, [(100.0, 0.0, "enemy", STATE_LIVE)], heading_deg=0.0, uav_frac=UAV_FAR)
+    draw_minimap(f, [(100.0, 0.0, "enemy", STATE_LIVE)], heading_deg=0.0)
     check("heading 0 (nhin ve Dong): target Dong nam len tren map",
           tuple(int(v) for v in f[int(CY - 100.0 * PPM), int(CX)]) == RED)
     f = np.zeros((H, W, 3), np.uint8)
-    draw_minimap(f, [(100.0, 0.0, "enemy", STATE_LIVE)], heading_deg=None, uav_frac=UAV_FAR)
+    draw_minimap(f, [(100.0, 0.0, "enemy", STATE_LIVE)], heading_deg=None)
     check("North-up: target Dong nam ben phai (khong xoay)",
           tuple(int(v) for v in f[int(CY), int(CX + 100.0 * PPM)]) == RED)
 
@@ -212,9 +210,9 @@ def main():
         hdg = rng.choice([None, 0.0, 37.0, 90.0, 180.0, 270.0])
         ddx, ddy = polar_to_enu(dist, ang)
         fr = np.zeros((H, W, 3), np.uint8)
-        draw_minimap(fr, [(ddx, ddy, "enemy", STATE_LIVE)], heading_deg=hdg, uav_frac=UAV_FAR)
+        draw_minimap(fr, [(ddx, ddy, "enemy", STATE_LIVE)], heading_deg=hdg)
         base = np.zeros((H, W, 3), np.uint8)
-        draw_minimap(base, [], heading_deg=hdg, uav_frac=UAV_FAR)
+        draw_minimap(base, [], heading_deg=hdg)
         ox_, oy_ = old_polar_px(dist, ang, hdg)
         if not blip_near(fr, base, ox_, oy_):
             bad.append((round(dist, 1), round(ang, 1), hdg))
@@ -228,14 +226,14 @@ def main():
     # vuot 100m moi bi anh huong. Do radius tu pixel thay vi hardcode so de INFO
     # khong lech khi hinh hoc map doi.
     f = np.zeros((H, W, 3), np.uint8)
-    draw_minimap(f, [(0.0, 140.0, "friendly", STATE_LIVE)], uav_frac=UAV_FAR)
+    draw_minimap(f, [(0.0, 140.0, "friendly", STATE_LIVE)])
     new_px = (int(CX), int(CY - WARN_RANGE_M * PPM))
     old_px = old_cartesian_px(0.0, 140.0, None)
     check("don vi 140m duoc clamp ve dung vong 100m (khong bi day ra goc map)",
           tuple(int(v) for v in f[new_px[1], new_px[0]]) == BLUE,
           f"(pixel={tuple(int(v) for v in f[new_px[1], new_px[0]])}, mong {BLUE})")
     f = np.zeros((H, W, 3), np.uint8)
-    draw_minimap(f, [(0.0, 140.0, "enemy", STATE_LIVE)], uav_frac=UAV_FAR)
+    draw_minimap(f, [(0.0, 140.0, "enemy", STATE_LIVE)])
     check("cung do 140m voi side=enemy cho dung pixel nhu side=friendly (clamp khong phan biet side)",
           tuple(int(v) for v in f[new_px[1], new_px[0]]) == RED)
     r_old = (CY - old_px[1]) / PPM
@@ -259,12 +257,41 @@ def main():
     hud_tac = [{"target": "soldier", "distance_m": 30.0, "bearing": "Tây", "angle_deg": 180.0,
                 "box": (100, 100, 200, 300), "side": "enemy"}]
     f = np.zeros((H, W, 3), np.uint8)
-    out = render_hud(f, hud_tac, "CANH BAO", 0.5, (0.2, 0.2), [(0.0, 30.0, "friendly")])
+    out = render_hud(f, hud_tac, "CANH BAO", 0.5, [(0.0, 30.0, "friendly")])
     check("render_hud duong cu (khong truyen blips) van chay + dung kich thuoc",
           out.shape == (H, W, 3))
     f = np.zeros((H, W, 3), np.uint8)
     out = render_hud(f, [], None, 0.5, blips=[(0.0, 40.0, "enemy", STATE_FADING)])
     check("render_hud nhan blips tu store (duong moi)", out.shape == (H, W, 3))
+
+    # --- Nguoi dan thuong: co mat tren video nhung KHONG duoc goi la "DICH" ---
+    # Box do ma khong canh bao + khong blip = nguoi lau hieu he thong bi loi.
+    # Do bang diff hai render chi khac nhau o `dangerous_targets`, khong doi mau
+    # bang so sanh pixel exact (LINE_AA + bong chu la khong sinh ra mau exact).
+    civ_tac = [{"target": "person", "distance_m": 30.0, "bearing": "Tây", "angle_deg": 180.0,
+                "box": (100, 100, 300, 300), "side": "enemy"}]
+    blips_khong = []  # tran blips_from_legacy: adapter cu khong loc dan thuong
+    f_civ = render_hud(np.zeros((H, W, 3), np.uint8), civ_tac, None, 0.5,
+                       blips=blips_khong, dangerous_targets=DANGEROUS_TARGETS)
+    f_red = render_hud(np.zeros((H, W, 3), np.uint8), civ_tac, None, 0.5, blips=blips_khong)
+
+    def dem_do(fr):
+        b, g, r = (fr[:, :, i].astype(int) for i in range(3))
+        return int(np.count_nonzero((r > 120) & (g * 2 < r) & (b * 2 < r)))
+
+    def gan_mau(fr, mau):
+        return int(np.count_nonzero(np.all(np.abs(fr.astype(int) - np.array(mau)) <= 12,
+                                           axis=-1)))
+
+    check("person khong con pixel do nao khi da truyen dangerous_targets",
+          dem_do(f_civ) == 0, f"({dem_do(f_civ)} px do)")
+    check("cung person do lai khi KHONG truyen dangerous_targets (duong cu khong doi)",
+          dem_do(f_red) > 50, f"({dem_do(f_red)} px do)")
+    check("person duoc ve bang mau trung tinh DAN THUONG",
+          gan_mau(f_civ, CIVILIAN) > 50 and gan_mau(f_red, CIVILIAN) == 0,
+          f"({gan_mau(f_civ, CIVILIAN)} px vs {gan_mau(f_red, CIVILIAN)} px)")
+    check("person van khong len radar (khong phu thuoc nhanh render)",
+          enemy_blips(civ_tac, DANGEROUS_TARGETS, 0.5) == [])
 
     # --- GATE pixel qua render_hud, khong chi goi truc tiep draw_minimap ---
     # Duong goi that su la render_hud. Kiem o cap do do moi bat duoc loi o lop tren
@@ -279,9 +306,9 @@ def main():
         hdg = rng.choice([None, 0.0, 90.0, 180.0])
         tac_rh = [{"target": "soldier", "distance_m": d_m, "angle_deg": ang,
                    "bearing": "North", "box": (100, 100, 200, 300), "side": "enemy"}]
-        fr = render_hud(np.zeros((H, W, 3), np.uint8), tac_rh, None, 0.5, UAV_FAR, [],
+        fr = render_hud(np.zeros((H, W, 3), np.uint8), tac_rh, None, 0.5, [],
                         heading_deg=hdg)
-        base_rh = render_hud(np.zeros((H, W, 3), np.uint8), tac_rh, None, 0.5, UAV_FAR, [],
+        base_rh = render_hud(np.zeros((H, W, 3), np.uint8), tac_rh, None, 0.5, [],
                              heading_deg=hdg, blips=[])
         ox_, oy_ = old_polar_px(d_m, ang, hdg)
         if not blip_near(fr, base_rh, ox_, oy_):
@@ -318,9 +345,9 @@ def main():
     # Duong goi hien tai khong bao sinh ra state nay (feed GPS 1Hz di thang, state
     # live), nen no chi song khi Phase 05 cho don vi dong doi qua store.
     base = np.zeros((H, W, 3), np.uint8)
-    draw_minimap(base, [], uav_frac=UAV_FAR)
+    draw_minimap(base, [])
     f = np.zeros((H, W, 3), np.uint8)
-    draw_minimap(f, [(0.0, 40.0, "friendly", STATE_FADING)], uav_frac=UAV_FAR)
+    draw_minimap(f, [(0.0, 40.0, "friendly", STATE_FADING)])
     changed = f[np.any(f != base, axis=-1)].astype(int)
     # Khong so sanh exact mau: vien R6 thickness=1 ve bang LINE_AA tron voi nen DARK
     # nen khong bao gio sinh pixel bang dung BLUE_DIM (cung ly do ma `dim_red` dung

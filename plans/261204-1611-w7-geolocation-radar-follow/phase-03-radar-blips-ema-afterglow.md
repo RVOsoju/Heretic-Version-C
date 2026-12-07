@@ -10,6 +10,9 @@
 - Code hien tai: `../../tactical_hud_renderer.py:30-31,59-62,65-137,164-196`
   (`draw_minimap` 73 dong: ring `:84-87`, dich polar `:90-99`, dong doi GPS `:102-111`,
   cham UAV `:113-119`, mui ten N `:121-133`, tam linh `:136-137`)
+  **Luu y (07/12): toan bo line number muc nay la cua trang thai TRUOC khi phase 03 sua.
+  Khoi "cham UAV `:113-119`" da bi xoa hoan toan theo quyet dinh M-5 — doc lai file truoc
+  khi dung lam vi tri can sua.**
   · `../../heretic_phase4_hud.py:107-123` (`minimap_units_from_feed`)
   · `../../tactical_telemetry_feed.py:69-82` (`relative_positions`, da la Cartesian dx/dy)
 - Loai danger: `../../tactical_slm.py:37` (`DANGEROUS_TARGETS`, 5 class — `person` loai)
@@ -337,55 +340,80 @@ ve thuan tuy net input ma caller gui; bo no = layering chinh sach caller vao ren
 phase 05 (UAV patrol sim) co the can don vi friendly di qua store. **Da them 2 check
 pixel (07/12)** → nhanh nay duoc cover, khong con "chay chet".
 
-## Cau hoi mo (chua giai quyet — can user)
+## Quyet dinh cua user 07/12 — đã chốt cả 7 mục
 
-1. **Clamp bán kính blip — cần user chốt** (đã sửa phạm vi 07/12, xem mục
-   *"Thay doi hanh vi duy nhat cua buoc nay"* phía trên — số liệu ở đó đã được đo lại từ
-   `git show HEAD:`). Tóm lại: đường **dịch byte-identical (0/1020 tổ hợp)** nên Success
-   Criteria **đạt**, không phải waive; chỉ đường **đồng minh GPS >100 m** bị ảnh hưởng,
-   trong đó có một regression chưa ghi trước đây: đơn vị đồng minh **đường chéo 110–154 m**
-   vốn exact (vòng cũ vẽ tới 154 m theo đường chéo) nay bị clamp về 100 m → sai tới 52 m.
-   **Khuyến nghị: GIỮ clamp** (đổi lại độ chính xác hướng chéo để lấy nhất quán giữa hai
-   đường + mọi đơn vị vượt tầm nằm trên vòng 100 m có nhãn). **Khẩn cấp thấp**: B4 chưa về,
-   `--sim` không có đơn vị đồng minh.
-2. **I-1 (Important, duy nhất mức cao):** PNG sim committed có blip **lệch 12–30 m** so với
-   khoảng cách trong tên file (sim đi 95→1 m trong ~1.6 s ≈ 59 m/s; EMA trễ = v·τ → true
-   1 m cho blip 13.5 m). Đây **không phải lỗi đường live** (5 m/s → trễ 2 m ≈ 1.8 px).
-   Nhưng PNG này đang được track và dùng làm bằng chứng acceptance headless. Chọn:
-   (a) sim dùng clock nhân tạo `now = sim_t0 + i*1.0` → a=0.918/khung, blip sát true
-   distance, nhưng đổi cả 16 PNG; (b) giữ nguyên + in 1 dòng cảnh báo + ghi plan.
-3. **M-2:** radar lọc theo `DANGEROUS_TARGETS` (5 class) nhưng vòng bbox **không lọc** →
-   video vẽ box đỏ "DICH" còn minimap im lặng. Với weight **6c** thì vô hại (schema chốt
-   01/12 là `person` + 5); chỉ ảnh hưởng weight 8c/COCO legacy. Kèm: **CLAUDE.md vẫn ghi
-   "8-class / 7 class alert"** trong khi PDR:53 ghi 6 class → tài liệu stale. Bằng chứng
-   có ngày: `prepare_heretic_6c_dataset.py:26` ghi rõ re-scope 8c → 6c ngày **01/12**
-   (bỏ bus + boat), và `tactical_slm.py:37` đã khớp 6c. Chỉ CLAUDE.md là chưa theo.
-   **Tester 07/12 tìm ra cùng một vấn đề từ đầu kia:** `DANGEROUS_TARGETS`
-   (`tactical_slm.py:37`) chỉ có 5 class nên **`bus` và `boat` không alert *và* không lên
-   radar** — chúng nằm ở *cả hai* danh sách. Đã xác minh ở HEAD
-   (`git show HEAD:tactical_slm.py`) nên đây là **có từ trước, không phải regression của
-   phase 03**. Nếu chốt schema 6c thì vô nghĩa (6c không có bus/boat); nếu quay lại 8c
-   thì phải thêm `bus`, `boat` vào `DANGEROUS_TARGETS` *và* sửa CLAUDE.md cho khớp.
-   → Đây chính là câu hỏi schema đã mở (M-2), tester chỉ tình cờ đi tới từ phía khác.
+User trả lời cả 7 mục trong một lần. Ghi lại để không hỏi lại.
 
-   **Mức độ thực tế cao hơn tester nghĩ** (tôi đo thêm 07/12): `--model` default là
-   `yolo26n.pt` = **COCO-80**, mà COCO **có** `bus` và `boat`. Nghĩa là lệnh mặc
-   định `python heretic_phase4_hud.py` — không cần weight 8c nào — đã vẽ box đỏ "DICH"
-   cho bus/boat mà không alert, không lên radar. Kèm theo: COCO không có `soldier` cũng
-   không có `military_vehicle`, nên hai class alert quan trọng nhất **không bao giờ fire**
-   với model mặc định. Đây là lý do M-2b (đổi default) và M-2 nên chốt cùng nhau.
-4. **M-2b:** `--model` default vẫn là `yolo26n.pt` (COCO-80) và help text còn gợi ý
-   `yolo26s-military-8c-k2.pt` — có đổi sang 6c không?
-5. **M-5:** PDR ghi "bỏ chấm UAV (DJI Fly đã hiện)", quyết định user OQ3 ghi "giữ".
-   Mâu thuẫn tài liệu chưa giải — cái nào thắng?
-6. **M-10 (có từ trước, ngoài diff này):** chấm UAV **sai tỷ lệ +13.6%** —
-   `minimap_units_from_feed` chia `/WARN_RANGE_M` rồi `draw_minimap:118` nhân `* s` (200px)
-   thay vì `* (s-24)` (176px). Đo: UAV 50 m → vẽ 56.8 m; 100 m → **113.6 m, nằm NGOÀI
-   vòng 100 m** dù docstring ghi "canh = 100 m". Sửa 1 dòng nhưng đổi vị trí chấm UAV ở
-   mọi khung → nên tách khỏi diff phase 03 (giữ tính chất "1 commit/phase → revert riêng").
-7. Reviewer ghi chú: `plans/261015-.../phase-04-fov-patrol-and-integration.md:101,110`
-   còn tham chiếu `draw_minimap (:55)` + signature cũ → cập nhật line number trước khi
-   làm phase 04.
+| # | Mục | Quyết định | Đã làm |
+|---|-----|-----------|--------|
+| 1 | Clamp bán kính blip | **GIỮ** (theo khuyến nghị) | Không sửa gì. Success Criteria đường dịch **đạt** (0/1020 tổ hợp byte-identical), không phải waive. Regression đồng minh đường chéo 110–154 m được **chấp nhận có chủ đích** |
+| 2 | I-1 — blip PNG sim lệch 12–30 m | **Phương án (a)** — clock nhân tạo, đổi cả 16 PNG | `SIM_FRAME_DT_S = 1.0`, `SIM_T0_S = 0.0` trong `heretic_phase4_hud.py`; wall clock chỉ còn đo `--sim-seconds` |
+| 3+4 | M-2 (box "DICH" cho class không alert) + M-2b (default weight) | **Schema 6c** cho cả hai | Renderer nhận `dangerous_targets` từ caller (không import `tactical_slm` — sẽ kéo `requests` vào đường render); class không alert → box xám `CIVILIAN`, nhãn "DAN THUONG". `--model` default → `weights/yolo26s-military-6c-1280.pt` |
+| 5 | M-5 — chấm UAV | **BỎ** (đảo quyết định OQ3 "giữ" ngày 02/12) | Xóa 9 dòng vẽ chấm + nhãn trong `draw_minimap`, xóa hằng `GREEN`; `minimap_units_from_feed` trả list trần (bỏ `uav_frac`) và pop node `uav`; PDR §S4 giờ khớp code |
+| 6 | M-10 — chấm UAV sai tỷ lệ +13.6% | Hoãn sang Phase 04 | **Không còn việc để làm** — M-5 xóa chính cái chấm có lỗi đó. User trả lời hai mục cùng lúc, trước khi biết chúng đụng nhau |
+| 7 | Line ref stale ở phase 04 | Cập nhật trước khi làm P04 | **Chưa làm** — để P04 |
+
+### Bằng chứng sau khi sửa (đo 07/12, không ước lượng)
+
+**I-1 — EMA.** Chạy `BlipStore` trực tiếp trên đúng 16 khoảng cách của sim:
+
+| clock | lệch max |
+|---|---|
+| thật, 0.1 s/khung (lỗi cũ) | **30.29 m** |
+| ảo, 1.0 s/khung (mới) | **0.89 m** |
+
+Lý thuyết `(1−a)·Δmax = 0.0821 × 10 = 0.82 m` — đo được 0.89 m, nhất quán.
+
+**I-1 — vị trí blip.** Centroid pixel đỏ trong khung minimap, d ≥ 25 m (vùng không bị
+marker SOLDIER bán kính 10 px che): **khớp tuyệt đối** `ey = int(cy − ema·0.88)` tại cả
+9 giá trị (28, 32, 36, 45, 54, 62, 71, 80, 89). Ở d ≤ 15 m centroid bị kéo ra ~2 px vì
+marker che nửa blip gần tâm — artifact của phép đo, không phải lỗi EMA.
+
+**I-1 — tái lập được.** Clock ảo khiến 16 PNG **byte-identical** qua 3 lần chạy (`diff -rq`).
+Trước đó mỗi lần `--sim` làm bẩn 16 file đang track vì phase nhấp nháy phụ thuộc wall clock.
+
+**I-1 — pha nhấp nháy.** `blink_on = int(now*2) % 2`; bước đúng 1.0 s → `2i` luôn chẵn
+→ phase bị alias thành **hằng số** trên mọi khung, và `SIM_T0_S = 0.0` đặt hằng số đó ở
+**BẬT**. Xác nhận: 15/15 PNG `_alert` có chữ vàng trên banner. (Base 0.5 sẽ cho 16 PNG
+với thanh cảnh báo **rỗng màu xám** — banner mất chữ.)
+
+**M-2.** `test_radar_blips.py` thêm 4 check: person kèm `dangerous_targets` → **0 pixel
+đỏ** và **1352 pixel** `CIVILIAN`; không truyền → **1537 pixel đỏ** (đường cũ không đổi);
+`enemy_blips` vẫn trả `[]` cho person.
+
+**M-2b.** COCO-80 (`yolo26n.pt`, default cũ) **có** `bus`/`boat` nhưng **không có**
+`soldier`/`military_vehicle` → lệnh mặc định cũ vẽ box "DICH" cho bus/boat mà không alert,
+đồng thời hai class alert quan trọng nhất không bao giờ fire. Default 6c-1280 đóng cả hai.
+
+### Hai phát hiện mới, không nằm trong 7 mục
+
+**a) M-10 trở nên vô nghĩa** — xem bảng trên. Cần user xác nhận là **bỏ luôn**, không hoãn.
+
+**b) `--uav-node` không khớp với `"uav"` hardcode (có từ trước, CỐ TÌNH không sửa).**
+`minimap_units_from_feed` pop `rel.pop("uav", None)` — hardcode — trong khi
+`build_uav_pose` dùng `args.uav_node`. Chạy `--uav-node X` thì node X **không** bị pop →
+sau M-5 nó hiện thành một **blip đồng minh xanh** trên radar. Thay đổi này không làm tệ
+hơn (trước đó X hiện ra *vừa* là chấm xanh lá *vừa* là blip xanh). Để nguyên vì sửa nó
+kéo một dòng vào diff không liên quan đến yêu cầu của user.
+
+### Kiểm tra sau khi sửa (07/12)
+
+| Test | PASS | FAIL |
+|---|---|---|
+| `test_radar_blips.py` | 46 | 0 |
+| `test_geolocation.py` | 33 | 0 |
+| `test_telemetry_chain.py` | 22 | 0 |
+| `test_link_loss.py` | 7 | 0 |
+| `test_tracking.py` | 7 | 0 |
+| `test_360p_precision.py` | P 0.74 ≥ 0.70, R 0.79 ≥ 0.75 | exit 0 |
+
+**115 PASS / 0 FAIL.** `test_360p_precision.py` trước đây **không có assert nào** — chỉ
+fail khi crash, không cho tín hiệu regression. Đã thêm cổng P ≥ 0.70 / R ≥ 0.75 +
+`sys.exit(1)`, và kiểm chứng cổng **thật sự fail** bằng cách hạ `P_MIN` lên 0.99 → exit 1,
+in `[FAIL]`, rồi khôi phục file. Baseline P 0.74 / R 0.79 giữ nguyên sau khi đổi default.
+
+Dung lượng file: `tactical_hud_renderer.py` trở về đúng **200** dòng (bằng HEAD) sau khi
+rút 2 khối chú thích thêm cho M-2 — không phải 203.
 
 ## Risk Assessment
 

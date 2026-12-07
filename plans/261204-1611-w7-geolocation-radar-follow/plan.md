@@ -34,7 +34,17 @@ Spec goc (authoritative): `../261015-1637-phase5-3-month-roadmap/phase-04-fov-pa
 
 **01→02→03→04→05→06 tuan tu** (02–05 sua `heretic_phase4_hud.py`; 03/04 sua `tactical_hud_renderer.py`) → khong song song cung file; chi 01 (thuan toan) lam truoc duoc. 1 commit/phase → rollback `git revert` doc le. Test matrix day du: phase 06 ("Ma tran test").
 
-**Progress (07/12): 3/6 phase xong** — 01 (geolocation math, da review + fix), 02 (UDP alt + HUD wiring), 03 (radar blips EMA + afterglow, 33/33 check). Con lai 04 (FOV badge), 05 (UAV patrol sim), 06 (integration + docs). So lieu chi tiet + deviation tung phase nam trong `phase-0X-*.md` (muc "Todo List" da tick + "Thay doi hanh vi" / "Bai hoc da tra loi").
+**Progress (07/12): 3/6 phase xong** — 01 (geolocation math, da review + fix), 02 (UDP alt + HUD wiring), 03 (radar blips EMA + afterglow, **46/46 check**; ma tran day du 115 PASS / 0 FAIL). Con lai 04 (FOV badge), 05 (UAV patrol sim), 06 (integration + docs). So lieu chi tiet + deviation tung phase nam trong `phase-0X-*.md` (muc "Todo List" da tick + "Thay doi hanh vi" / "Bai hoc da tra loi").
+
+**Deviation phase 03 — pham vi file rong hon bang khai bao.** Bang o tren khai bao 03 chi
+sua `tactical_radar_blips.py`, `tactical_hud_renderer.py`, `test_radar_blips.py`. Sau khi
+user chot 6 cay quyet dinh 07/12 (xem muc *"Quyet dinh cua user 07/12"* trong
+`phase-03-*.md`), phase 03 con sua them: `heretic_phase4_hud.py` (dong ho ao `--sim` +
+default `--model` 6c), `tactical_targets.py` (bo `uav_frac`), `test_telemetry_chain.py`,
+`test_360p_precision.py` (cong nguong P/R), `CLAUDE.md` (8-class → 6-class), 16 PNG
+`sim_hud_*.png`. **He qua:** commit 03 khong con revert doc lap nua — no dung chung mot
+commit voi default weight + dong ho sim. Chap nhan, vi 6 quyet dinh do lien quan
+cheo nhau (M-5 lam M-10 vo nghia; M-2 va M-2b phai chung cung mot schema).
 
 ## Key decisions (so lieu + chi tiet: phase 01–06)
 

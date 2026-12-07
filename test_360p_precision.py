@@ -13,6 +13,7 @@ Chay:
 """
 
 import os
+import sys
 
 import cv2
 import numpy as np
@@ -25,6 +26,12 @@ W, H = 640, 360
 N_FRAMES = 30
 FPS = 30
 CONF_MIN = 0.25
+# Cuong nguong regression. Test nay truoc day khong co loi that bai nao: no chi
+# dung khi crash, nen mot lan train/codec/pan lam sut chat luong thi no van in ra
+# so va thoai ma. Nguong = baseline do duoc (P 0.74 / R 0.79) tru 0.04 — du bat
+# mot lan regression that, khong buoc chi moi khi ha tang am tham.
+P_MIN = 0.70
+R_MIN = 0.75
 IOU_MATCH = 0.3
 
 
@@ -127,6 +134,15 @@ def main():
     print(f"\n[B6-360P] precision tb = {p_all:.2f}, recall tb = {r_all:.2f} "
           f"({N_FRAMES} khung 640×360, yolo26n, conf >= {CONF_MIN})")
     print(f"[B6-360P] Video: {VIDEO_MP4}, canvas: {CANVAS_JPG}")
+
+    ok_p, ok_r = p_all >= P_MIN, r_all >= R_MIN
+    print(f"  [{'PASS' if ok_p else 'FAIL'}] precision tb {p_all:.2f} >= {P_MIN:.2f}")
+    print(f"  [{'PASS' if ok_r else 'FAIL'}] recall tb {r_all:.2f} >= {R_MIN:.2f}")
+    if not (ok_p and ok_r):
+        print("[FAIL] chat luong 360P duoi nguong — kiem tra codec/pan/GT tru khi "
+              "ket luan model xe")
+        sys.exit(1)
+    print("[PASS] toan bo nguong 360P")
 
 
 if __name__ == "__main__":

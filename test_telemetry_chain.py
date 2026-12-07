@@ -71,9 +71,13 @@ def main():
     t_enemy = {"bearing": "Đông", "distance_m": 50.0}
     check("muc tieu 50m Dong -> dich", not is_friendly_by_gps(t_enemy, feed, SOLDIER))
 
-    uav_frac, gps_units = minimap_units_from_feed(feed, SOLDIER)
-    check("uav_frac khac vi tri mo phong", uav_frac != (0.15, 0.18), f"{uav_frac}")
-    check("1 dot dong doi tren minimap", len(gps_units) == 1, f"{gps_units}")
+    gps_units = minimap_units_from_feed(feed, SOLDIER)
+    # Feed co ca 'uav' (+30m Dong, +20m Bac) lan 'ally-1' (-5m). Node UAV phai bi loai:
+    # neu khong, may bay cua chinh minh thanh mot blip "dong doi" xanh tren radar.
+    check("node UAV (+30m) bi loai khoi don vi minimap",
+          len(gps_units) == 1 and abs(gps_units[0][0] + 5.0) < 1.0, f"{gps_units}")
+    check("1 dot dong doi tren minimap, gan nhan 'friendly'",
+          len(gps_units) == 1 and gps_units[0][2] == "friendly", f"{gps_units}")
 
     # Khung HUD: box sim o vi tri ally -> ve xanh (friendly), SLM im lang
     frame, box = make_sim_frame(5, "Tây")
@@ -84,7 +88,7 @@ def main():
     check("friendly khong vao payload SLM",
           enemies_payload([t])["detected_threats"] == [])
     path = "test_telemetry_chain_out.png"
-    cv2.imwrite(path, render_hud(frame, [t], None, time.time(), uav_frac, gps_units))
+    cv2.imwrite(path, render_hud(frame, [t], None, time.time(), gps_units))
     print(f"  [INFO] Anh kieu thuc -> {path}")
 
     # Kenh cau canh bao: template (mac dinh, khong Ollama) + gater ngat ngan
@@ -128,10 +132,10 @@ def main():
 
     # AC4: canh bao im lang — flash overlay toan man hinh, khong am thanh
     f0, _b0 = make_sim_frame(5, "Tây")
-    base = render_hud(f0, [t], "CẢNH BÁO: test", 1.0, uav_frac, gps_units,
+    base = render_hud(f0, [t], "CẢNH BÁO: test", 1.0, gps_units,
                       flash=False)
     f1, _b1 = make_sim_frame(5, "Tây")
-    flashed = render_hud(f1, [t], "CẢNH BÁO: test", 1.0, uav_frac, gps_units,
+    flashed = render_hud(f1, [t], "CẢNH BÁO: test", 1.0, gps_units,
                          flash=True)
     # ~100ms = 3 khung @30fps (flash_left = 3 trong heretic_phase4_hud.py)
     check("AC4 flash overlay thay doi frame", not np.array_equal(base, flashed))

@@ -14,7 +14,6 @@ import math
 from tactical_geolocation import (NOMINAL_ALT_M, NOMINAL_FOV_DEG, NOMINAL_PITCH_DEG,
                                   CameraPose, telemetry_from_pixel, uav_heading_deg)
 from tactical_height_anchor import FALLBACK_SCALE, height_anchor_scale
-from tactical_hud_renderer import WARN_RANGE_M
 
 PIXEL_TO_METER = FALLBACK_SCALE  # fallback m/px; moi box dung object-height anchor
 SOLDIER_GPS = {"lat": 21.0333, "lon": 105.7333, "location": "Tu Liem, Ha Noi"}
@@ -121,22 +120,17 @@ def enemies_payload(tactical):
 
 
 def minimap_units_from_feed(feed, soldier_latlon):
-    """Tin hieu GPS -> (uav_frac, gps_units) cho minimap.
-    uav_frac: toa do (fx, fy) trong [0,1], tam = lich, canh = 100m.
-    gps_units: [(dx_m, dy_m, 'friendly')] cac don doi con tin hieu.
-    Khong feed / khong tin hieu: vi tri UAV mo phong, khong dot dong doi."""
+    """Tin hieu GPS -> [(dx_m, dy_m, 'friendly')] cho minimap.
+    Khong feed / khong tin hieu: khong dot dong doi.
+
+    Node UAV bi loai khoi danh sach: no khong phai don vi can bao va minimap khong
+    con ve cham UAV nua (vi tri Mini 2 da hien tren dieu khien bay). Neu khong loai,
+    node UAV se thanh mot blip 'dong doi' xanh duong tren radar."""
     if feed is None or not soldier_latlon:
-        return (0.15, 0.18), []
+        return []
     rel = feed.relative_positions(soldier_latlon)
-    uav = rel.pop("uav", None)
-    if uav:
-        fx = 0.5 + max(-1.0, min(1.0, uav[0] / WARN_RANGE_M)) * 0.5
-        fy = 0.5 - max(-1.0, min(1.0, uav[1] / WARN_RANGE_M)) * 0.5
-        uav_frac = (fx, fy)
-    else:
-        uav_frac = (0.15, 0.18)
-    gps_units = [(dx, dy, "friendly") for dx, dy in rel.values()]
-    return uav_frac, gps_units
+    rel.pop("uav", None)
+    return [(dx, dy, "friendly") for dx, dy in rel.values()]
 
 
 def resolve_uav_heading(args, feed, node_id, hist):
