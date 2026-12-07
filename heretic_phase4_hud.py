@@ -24,7 +24,9 @@ import torch
 from tactical_height_anchor import (MIN_ANCHOR_BOX_H_PX, SIM_FOV_DEG, SIM_UAV_ALT_M,
                                     sim_frame_scale)
 from tactical_hud_renderer import render_hud
-from tactical_slm import TacticalAlertGater, call_ollama, evaluate_alert
+from tactical_radar_blips import BlipStore, frame_blips
+from tactical_slm import (DANGEROUS_TARGETS, TacticalAlertGater, call_ollama,
+                          evaluate_alert)
 from tactical_targets import (PIXEL_TO_METER, SOLDIER_GPS, build_tactical_data, build_uav_pose,
                               enemies_payload, minimap_units_from_feed)
 from tactical_telemetry_feed import TelemetryFeed, is_friendly_by_gps, read_soldier_gps
@@ -147,6 +149,7 @@ def main():
 
     gater = TacticalAlertGater()
     tracker = TrackStore()
+    blip_store = BlipStore()  # minimap: EMA vi tri + afterglow cho blip dich
 
     # Pose UAV tinh lai moi khung (GPS cap nhat 1Hz). Chi log khi TRANG THAI DOI: log moi
     # khung = ~30 dong/giay, con log mot lan luc vao thi khong bao gio thay duoc OFF -> ON
@@ -193,8 +196,10 @@ def main():
                 alert = evaluate_alert(enemies_payload(tactical), gater, use_slm=args.slm)
                 flash_left = 3 if alert else max(0, flash_left - 1)  # flash 3 khung
                 uav_frac, gps_units = minimap_units_from_feed(feed, soldier_latlon)
-                out = render_hud(frame, tactical, alert, time.time(), uav_frac, gps_units,
-                                 flash=flash_left > 0, heading_deg=heading_deg)
+                now = time.time()
+                blips = frame_blips(blip_store, tactical, DANGEROUS_TARGETS, gps_units, now)
+                out = render_hud(frame, tactical, alert, now, uav_frac, gps_units,
+                                 flash=flash_left > 0, heading_deg=heading_deg, blips=blips)
                 tag = "alert" if alert else "quiet"
                 path = f"sim_hud_{distance}m_{tag}.png"
                 cv2.imwrite(path, out)
@@ -269,9 +274,11 @@ def main():
         alert = evaluate_alert(enemies_payload(tactical), gater, use_slm=args.slm)
         flash_left = 3 if alert else max(0, flash_left - 1)  # flash 3 khung (~100ms @30fps, khong am)
         uav_frac, gps_units = minimap_units_from_feed(feed, soldier_latlon)
+        now = time.time()
+        blips = frame_blips(blip_store, tactical, DANGEROUS_TARGETS, gps_units, now)
         cv2.imshow("Heretic Tactical HUD - Phase 4",
-                   render_hud(frame, tactical, alert, time.time(), uav_frac, gps_units,
-                              flash=flash_left > 0, heading_deg=heading_deg))
+                   render_hud(frame, tactical, alert, now, uav_frac, gps_units,
+                              flash=flash_left > 0, heading_deg=heading_deg, blips=blips))
         fps_n += 1
         if fps_n % 30 == 0:  # bao FPS moi 30 khung de do realtime
             fps = fps_n / (time.time() - fps_t0)

@@ -1,0 +1,198 @@
+    1: """
+       Heretic Version C - Phase 4: Tactical HUD renderer
+       
+       Hac thuac ham ve OpenCV (frame numpy in -> frame numpy ra), khong phu thuoc
+       mau hinh/manifest: muon di sang LCD 7-inch chi can doi dia chi xuat hien
+       thanh phan render_hud() nay.
+       
+       Thanh phan HUD:
+         - Khung bounding box kiểu quân sự (góc chữ L): đỏ = địch, xanh = lính mình
+         - Minimap 2D góc phải trên: 3 chấm UAV (xanh lá), Lính (xanh dương), Địch (đỏ)
+         - Thanh cảnh báo SLM chớp nháy ở đáy màn hình
+       """
+       
+    1: import math
+       
+    1: import cv2
+    1: import numpy as np
+       
+    1: from tactical_radar_blips import STATE_FADING, blips_from_legacy
+       
+       # Mau sac BGR
+    1: RED = (0, 0, 255)        # dich
+    1: BLUE = (255, 180, 0)     # lich minh / dong doi
+    1: GREEN = (0, 200, 0)      # UAV
+    1: YELLOW = (0, 255, 255)   # chu canh bao
+    1: DARK = (25, 20, 20)
+       # Blip afterglow: chi vien hong, luon dim hon cham live de nhin la phan biet duoc
+       # "con nhin thay" voi "vo hinh roi". Dim ~nua cuong do, khong trung voi mau ring.
+    1: RED_DIM = (0, 0, 120)
+    1: BLUE_DIM = (120, 85, 0)
+       
+    1: MINIMAP_SIZE = 200
+    1: WARN_RANGE_M = 100.0     # khoang cach toc do cua minimap: 100m = ra canh map
+       
+       
+    1: def _text(frame, text, org, color, scale=0.55, thick=1, shadow=True):
+           """putText co bong dem de doc duoc tren nen tuoi (cam)."""
+  231:     if shadow:
+  462:         cv2.putText(frame, text, (org[0] + 1, org[1] + 1),
+  231:                     cv2.FONT_HERSHEY_SIMPLEX, scale, (0, 0, 0), thick + 1, cv2.LINE_AA)
+  231:     cv2.putText(frame, text, org, cv2.FONT_HERSHEY_SIMPLEX, scale, color, thick, cv2.LINE_AA)
+       
+       
+    1: def draw_military_bbox(frame, x1, y1, x2, y2, color, label):
+           """Khung kiểu quân sư: 8 goc chu L thay vi khung hinh chuu nhat kín."""
+    1:     L = max(12, int(0.22 * min(x2 - x1, y2 - y1)))
+    1:     t = 2
+    1:     pts = [(x1, y1, 1, 1), (x2, y1, -1, 1), (x1, y2, 1, -1), (x2, y2, -1, -1)]
+    5:     for cx, cy, sx, sy in pts:
+    4:         cv2.line(frame, (cx, cy), (cx + sx * L, cy), color, t, cv2.LINE_AA)
+    4:         cv2.line(frame, (cx, cy), (cx, cy + sy * L), color, t, cv2.LINE_AA)
+    1:     _text(frame, label, (x1, max(0, y1 - 8)), color, 0.55, 1)
+       
+       
+    1: def draw_soldier_marker(frame, cx, cy):
+           """Lich minh (tam khung hinh): dau ngoac xanh duong + nhan."""
+    2:     cv2.drawMarker(frame, (cx, cy), BLUE, cv2.MARKER_CROSS, 22, 3, cv2.LINE_AA)
+    2:     _text(frame, "SOLDIER", (cx + 14, cy + 5), BLUE, 0.5, 1)
+       
+       
+    1: def _rot_xy(dx, dy, phi):
+           """Xoay vec (dx, dy) goc phi (rad, duoc chieu) — de minimap xoay theo heading."""
+   58:     c, s = math.cos(phi), math.sin(phi)
+   58:     return dx * c - dy * s, dx * s + dy * c
+       
+       
+    1: def draw_minimap(frame, blips, heading_deg=None, uav_frac=(0.15, 0.18)):
+           """Minimap goc phai tren: ban do vi tri don gian.
+           Tam = lich (xanh duong), dich = cham do, dong doi = cham xanh, UAV = cham xanh la.
+           Ring khoang cach 25/50/100m, 100m = mep map.
+           blips: list (dx_m, dy_m, side, state) — dx = Dong, dy = Bac quanh lich;
+           state = "live" (cham dan + vien) hay "fading" (chi vien mau dim, afterglow).
+           Renderer khong tu giu trang thai giua cac khung — muon EMA/afterglow thi goi
+           BlipStore.update() truoc roi moi day ket qua cua items() vao day.
+           heading_deg: heading lich theo goc that (0=Dong, 90=Bac); None = North-up,
+           co gia tri = len map la huong lich + mui ten N chi phuong Bac."""
+   47:     s = MINIMAP_SIZE
+   47:     ox, oy = frame.shape[1] - s - 12, 12
+   47:     cx, cy = ox + s // 2, oy + s // 2
+   47:     px_per_m = (s / 2 - 12) / WARN_RANGE_M
+   47:     phi = math.radians(90.0 - heading_deg) if heading_deg is not None else 0.0
+       
+   47:     cv2.rectangle(frame, (ox, oy), (ox + s, oy + s), DARK, -1)
+   47:     cv2.rectangle(frame, (ox, oy), (ox + s, oy + s), (0, 120, 0), 1)
+       
+           # Ring khoang cach 25/50/100m
+  188:     for ring_m in (25, 50, 100):
+  141:         rr = int(ring_m * px_per_m)
+  141:         cv2.circle(frame, (cx, cy), rr, (0, 90, 0), 1, cv2.LINE_AA)
+  141:         _text(frame, str(ring_m), (cx + 3, cy - rr + 9), (0, 130, 0), 0.35, 1)
+       
+           # Don vi (do = dich, xanh = dong doi): clamp BAN KINH truoc khi xoay, roi moi
+           # clamp pixel trong map. Clamp ban kinh khong phai tung truc, va clamp truoc khi
+           # xoay: don vi vuot 100m nam dung tren vong 100m. Chi clamp pixel thi no bi day
+           # ra goc vuong cua map — noi ma khong bao rang "it nhat 100m, dung huong do".
+   95:     for dx, dy, side, state in blips:
+   48:         r = math.hypot(dx, dy)
+   48:         if r > WARN_RANGE_M:
+    1:             dx, dy = dx * WARN_RANGE_M / r, dy * WARN_RANGE_M / r
+   48:         if phi:
+   29:             dx, dy = _rot_xy(dx, dy, phi)
+   48:         ex = int(cx + dx * px_per_m)
+   48:         ey = int(cy - dy * px_per_m)
+   48:         ex = max(ox + 4, min(ox + s - 4, ex))
+   48:         ey = max(oy + 4, min(oy + s - 4, ey))
+   48:         fading = state == STATE_FADING
+   48:         if side == "friendly":
+    2:             color, rad = (BLUE_DIM, 6) if fading else (BLUE, 5)
+               else:
+   46:             color, rad = (RED_DIM, 6) if fading else (RED, 5)
+   48:         if fading:
+    2:             cv2.circle(frame, (ex, ey), rad, color, 1, cv2.LINE_AA)   # chi vien
+               else:
+   46:             cv2.circle(frame, (ex, ey), rad, color, -1, cv2.LINE_AA)  # cham dan
+   46:             cv2.circle(frame, (ex, ey), 8, color, 1, cv2.LINE_AA)     # ring R8
+       
+           # UAV (xanh la): vi tri tu feed hoac mo phong
+   47:     dx, dy = (uav_frac[0] - 0.5) * s, (0.5 - uav_frac[1]) * s
+   47:     if phi:
+   29:         dx, dy = _rot_xy(dx, dy, phi)
+   47:     ux, uy = int(cx + dx), int(cy - dy)
+   47:     cv2.circle(frame, (ux, uy), 5, GREEN, -1, cv2.LINE_AA)
+   47:     _text(frame, "UAV", (ux + 8, uy + 4), GREEN, 0.4, 1)
+       
+           # Mũi tên N (vang): chi phuong Bac sau khi xoay theo heading
+   47:     if heading_deg is not None:
+   39:         a_n = math.pi / 2 + phi
+   39:         r0, r1 = 16, s // 2 - 18
+   39:         p0 = (int(cx + math.cos(a_n) * r0), int(cy - math.sin(a_n) * r0))
+   39:         p1 = (int(cx + math.cos(a_n) * r1), int(cy - math.sin(a_n) * r1))
+   39:         cv2.line(frame, p0, p1, (0, 220, 255), 2, cv2.LINE_AA)
+  117:         for da in (0.45, -0.45):
+  156:             q = (int(cx + math.cos(a_n + da) * (r1 - 9)),
+   78:                  int(cy - math.sin(a_n + da) * (r1 - 9)))
+   78:             cv2.line(frame, p1, q, (0, 220, 255), 2, cv2.LINE_AA)
+   39:         pn = (p1[0] + int(math.cos(a_n) * 9) - 4, p1[1] - int(math.sin(a_n) * 9) + 4)
+   39:         _text(frame, "N", pn, (0, 220, 255), 0.5, 1)
+       
+           # LICH MINH (xanh duong): tam
+   47:     cv2.circle(frame, (cx, cy), 6, BLUE, -1, cv2.LINE_AA)
+   47:     cv2.circle(frame, (cx, cy), 10, BLUE, 1, cv2.LINE_AA)
+       
+       
+    1: def draw_alert_bar(frame, text, blink_on):
+           """Thanh đáy: do chan no khi blink_on (2Hz), do xam khi off. Khong co
+           text -> thanh xanh lá "AN TOAN" on din."""
+    2:     h, w = frame.shape[:2]
+    2:     bar_h = 54
+    2:     y0 = h - bar_h
+    2:     has_alert = text is not None
+       
+    2:     if has_alert and blink_on:
+               bg, fg = (120, 0, 0), YELLOW
+               body = text[:90]
+    2:     elif has_alert:
+    1:         bg, fg, body = (35, 15, 15), (0, 120, 120), ""
+           else:
+    1:         bg, fg = (10, 40, 10), (0, 220, 0)
+    1:         body = "AN TOAN - KHONG CANH BAO"
+       
+    2:     cv2.rectangle(frame, (0, y0), (w, h), bg, -1)
+    2:     cv2.line(frame, (0, y0), (w, y0), (0, 255, 255), 1, cv2.LINE_AA)
+    2:     if body:
+    1:         (tw, th), _ = cv2.getTextSize(body, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)
+    1:         _text(frame, body, ((w - tw) // 2, y0 + bar_h // 2 + th // 2), fg, 0.8, 2)
+       
+       
+    2: def render_hud(frame, tactical_data, alert_text, now, uav_frac=(0.15, 0.18), gps_units=(),
+    1:                flash=False, heading_deg=None, blips=None):
+           """Gop toan bo HUD len khung hinh. tactical_data: list {target, distance_m,
+           bearing}. alert_text: cau SLM hoac None. now: thoi diem (s) cho nhap chop.
+           uav_frac: vi tri UAV tren minimap (tu feed GPS). gps_units: don doi theo GPS thuc.
+           flash: canh bao im leng — overlay do toan man hinh, khong am thanh,
+           ~100ms (3 khung @30fps). heading_deg: heading lich (goc that) — minimap xoay
+           theo huong + mũi tên N; None = North-up. blips: list (dx, dy, side, state) lay
+           tu BlipStore.items(); None = duong goi cu, tu suy ra khong EMA khong afterglow."""
+    2:     h, w = frame.shape[:2]
+       
+    2:     draw_soldier_marker(frame, w // 2, h // 2)
+       
+    3:     for t in tactical_data:
+    1:         x1, y1, x2, y2 = t["box"]
+    1:         side = t.get("side", "enemy")
+    1:         name = "DONG DOI" if side == "friendly" else "DICH"
+    1:         color = BLUE if side == "friendly" else RED
+    1:         label = f"{name} {t['distance_m']}m {t['bearing'].upper()}"
+    1:         draw_military_bbox(frame, x1, y1, x2, y2, color, label)
+       
+    2:     if blips is None:
+    1:         blips = blips_from_legacy(tactical_data, gps_units)
+    2:     draw_minimap(frame, blips, heading_deg=heading_deg, uav_frac=uav_frac)
+       
+    2:     blink_on = int(now * 2) % 2 == 0  # nhap 2Hz: 0.25s bat - 0.25s tat
+    2:     draw_alert_bar(frame, alert_text, blink_on)
+    2:     if flash:
+               overlay = np.full_like(frame, (0, 0, 255))
+               frame = cv2.addWeighted(frame, 0.55, overlay, 0.45, 0)
+    2:     return frame

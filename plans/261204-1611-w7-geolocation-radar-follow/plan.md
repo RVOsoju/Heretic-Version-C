@@ -34,6 +34,8 @@ Spec goc (authoritative): `../261015-1637-phase5-3-month-roadmap/phase-04-fov-pa
 
 **01→02→03→04→05→06 tuan tu** (02–05 sua `heretic_phase4_hud.py`; 03/04 sua `tactical_hud_renderer.py`) → khong song song cung file; chi 01 (thuan toan) lam truoc duoc. 1 commit/phase → rollback `git revert` doc le. Test matrix day du: phase 06 ("Ma tran test").
 
+**Progress (07/12): 3/6 phase xong** — 01 (geolocation math, da review + fix), 02 (UDP alt + HUD wiring), 03 (radar blips EMA + afterglow, 33/33 check). Con lai 04 (FOV badge), 05 (UAV patrol sim), 06 (integration + docs). So lieu chi tiet + deviation tung phase nam trong `phase-0X-*.md` (muc "Todo List" da tick + "Thay doi hanh vi" / "Bai hoc da tra loi").
+
 ## Key decisions (so lieu + chi tiet: phase 01–06)
 
 1. **Geodesy = equirectangular ENU, `math` thuan** (khong pyproj/dependency moi), tai dung `EARTH_M_PER_DEG_LAT`+`cos(lat)` cua feed `:25,80` — sai so <0.3m o do lon 300m. *(p01)*

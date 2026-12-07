@@ -16,16 +16,18 @@ import math
 import cv2
 import numpy as np
 
+from tactical_radar_blips import STATE_FADING, blips_from_legacy
+
 # Mau sac BGR
 RED = (0, 0, 255)        # dich
 BLUE = (255, 180, 0)     # lich minh / dong doi
 GREEN = (0, 200, 0)      # UAV
 YELLOW = (0, 255, 255)   # chu canh bao
 DARK = (25, 20, 20)
-
-# Phuong vi (chu) -> goc (do) de dat diem khi thieu angle_deg:
-# 0=Dong (phai), 90=Bac (len man hinh), 180=Tay (trai), 270=Nam (xuoi duoi)
-BEARING_ANGLE = {"Đông": 0, "Bắc": 90, "Tây": 180, "Nam": 270}
+# Blip afterglow: chi vien hong, luon dim hon cham live de nhin la phan biet duoc
+# "con nhin thay" voi "vo hinh roi". Dim ~nua cuong do, khong trung voi mau ring.
+RED_DIM = (0, 0, 120)
+BLUE_DIM = (120, 85, 0)
 
 MINIMAP_SIZE = 200
 WARN_RANGE_M = 100.0     # khoang cach toc do cua minimap: 100m = ra canh map
@@ -62,15 +64,16 @@ def _rot_xy(dx, dy, phi):
     return dx * c - dy * s, dx * s + dy * c
 
 
-def draw_minimap(frame, uav_frac, units, gps_units=(), heading_deg=None):
+def draw_minimap(frame, blips, heading_deg=None, uav_frac=(0.15, 0.18)):
     """Minimap goc phai tren: ban do vi tri don gian.
     Tam = lich (xanh duong), dich = cham do, dong doi = cham xanh, UAV = cham xanh la.
     Ring khoang cach 25/50/100m, 100m = mep map.
-    uav_frac: toa do (fx, fy) trong [0,1] cua UAV.
-    units: list (distance_m, angle_deg, side) — goc that 0-360 (0=Dong, 90=Bac len).
-    gps_units: list (dx_m, dy_m, side) — dong doi GPS thuc, toa do relative.
+    blips: list (dx_m, dy_m, side, state) — dx = Dong, dy = Bac quanh lich;
+    state = "live" (cham dan + vien) hay "fading" (chi vien mau dim, afterglow).
+    Renderer khong tu giu trang thai giua cac khung — muon EMA/afterglow thi goi
+    BlipStore.update() truoc roi moi day ket qua cua items() vao day.
     heading_deg: heading lich theo goc that (0=Dong, 90=Bac); None = North-up,
-    co gia tri = len map la huong lich + mũi tên N chi phuong Bac."""
+    co gia tri = len map la huong lich + mui ten N chi phuong Bac."""
     s = MINIMAP_SIZE
     ox, oy = frame.shape[1] - s - 12, 12
     cx, cy = ox + s // 2, oy + s // 2
@@ -86,31 +89,34 @@ def draw_minimap(frame, uav_frac, units, gps_units=(), heading_deg=None):
         cv2.circle(frame, (cx, cy), rr, (0, 90, 0), 1, cv2.LINE_AA)
         _text(frame, str(ring_m), (cx + 3, cy - rr + 9), (0, 130, 0), 0.35, 1)
 
-    # Dich (do) / dong doi (xanh): dat theo goc that + khoang cach, giam trong map
-    for dist, angle, side in units:
-        a = math.radians(float(angle)) + phi
-        d = min(float(dist), WARN_RANGE_M)
-        ex = int(cx + math.cos(a) * d * px_per_m)
-        ey = int(cy - math.sin(a) * d * px_per_m)
-        ex = max(ox + 4, min(ox + s - 4, ex))
-        ey = max(oy + 4, min(oy + s - 4, ey))
-        color = BLUE if side == "friendly" else RED
-        cv2.circle(frame, (ex, ey), 5, color, -1, cv2.LINE_AA)
-        cv2.circle(frame, (ex, ey), 8, color, 1, cv2.LINE_AA)
-
-    # Dong doi GPS that: toa do relative quanh lich (dy > 0 = Bac = len len)
-    for dx, dy, side in gps_units:
+    # Don vi (do = dich, xanh = dong doi): clamp BAN KINH truoc khi xoay, roi moi
+    # clamp pixel trong map. Clamp ban kinh khong phai tung truc, va clamp truoc khi
+    # xoay: don vi vuot 100m nam dung tren vong 100m. Chi clamp pixel thi no bi day
+    # ra goc vuong cua map — noi ma khong bao rang "it nhat 100m, dung huong do".
+    for dx, dy, side, state in blips:
+        r = math.hypot(dx, dy)
+        if r > WARN_RANGE_M:
+            dx, dy = dx * WARN_RANGE_M / r, dy * WARN_RANGE_M / r
         if phi:
             dx, dy = _rot_xy(dx, dy, phi)
         ex = int(cx + dx * px_per_m)
         ey = int(cy - dy * px_per_m)
         ex = max(ox + 4, min(ox + s - 4, ex))
         ey = max(oy + 4, min(oy + s - 4, ey))
-        color = BLUE if side == "friendly" else RED
-        cv2.circle(frame, (ex, ey), 5, color, -1, cv2.LINE_AA)
-        cv2.circle(frame, (ex, ey), 8, color, 1, cv2.LINE_AA)
+        fading = state == STATE_FADING
+        if side == "friendly":
+            color, rad = (BLUE_DIM, 6) if fading else (BLUE, 5)
+        else:
+            color, rad = (RED_DIM, 6) if fading else (RED, 5)
+        if fading:
+            cv2.circle(frame, (ex, ey), rad, color, 1, cv2.LINE_AA)   # chi vien
+        else:
+            cv2.circle(frame, (ex, ey), rad, color, -1, cv2.LINE_AA)  # cham dan
+            cv2.circle(frame, (ex, ey), 8, color, 1, cv2.LINE_AA)     # ring R8
 
-    # UAV (xanh la): vi tri tu feed hoac mo phong
+    # UAV (xanh la): vi tri tu feed hoac mo phong. GIU du dieu khien bay da hien san
+    # vi tri nay (quyet dinh 02/12) — va xoa no thi `uav_frac` tro thanh tham so chet,
+    # 3 loi goi test phai doi theo.
     dx, dy = (uav_frac[0] - 0.5) * s, (0.5 - uav_frac[1]) * s
     if phi:
         dx, dy = _rot_xy(dx, dy, phi)
@@ -162,13 +168,14 @@ def draw_alert_bar(frame, text, blink_on):
 
 
 def render_hud(frame, tactical_data, alert_text, now, uav_frac=(0.15, 0.18), gps_units=(),
-               flash=False, heading_deg=None):
+               flash=False, heading_deg=None, blips=None):
     """Gop toan bo HUD len khung hinh. tactical_data: list {target, distance_m,
     bearing}. alert_text: cau SLM hoac None. now: thoi diem (s) cho nhap chop.
     uav_frac: vi tri UAV tren minimap (tu feed GPS). gps_units: don doi theo GPS thuc.
     flash: canh bao im leng — overlay do toan man hinh, khong am thanh,
     ~100ms (3 khung @30fps). heading_deg: heading lich (goc that) — minimap xoay
-    theo huong + mũi tên N; None = North-up."""
+    theo huong + mũi tên N; None = North-up. blips: list (dx, dy, side, state) lay
+    tu BlipStore.items(); None = duong goi cu, tu suy ra khong EMA khong afterglow."""
     h, w = frame.shape[:2]
 
     draw_soldier_marker(frame, w // 2, h // 2)
@@ -181,12 +188,9 @@ def render_hud(frame, tactical_data, alert_text, now, uav_frac=(0.15, 0.18), gps
         label = f"{name} {t['distance_m']}m {t['bearing'].upper()}"
         draw_military_bbox(frame, x1, y1, x2, y2, color, label)
 
-    draw_minimap(frame, uav_frac=uav_frac,
-                 units=[(t["distance_m"],
-                         t.get("angle_deg", BEARING_ANGLE.get(t.get("bearing"), 90)),
-                         t.get("side", "enemy"))
-                        for t in tactical_data],
-                 gps_units=gps_units, heading_deg=heading_deg)
+    if blips is None:
+        blips = blips_from_legacy(tactical_data, gps_units)
+    draw_minimap(frame, blips, heading_deg=heading_deg, uav_frac=uav_frac)
 
     blink_on = int(now * 2) % 2 == 0  # nhap 2Hz: 0.25s bat - 0.25s tat
     draw_alert_bar(frame, alert_text, blink_on)

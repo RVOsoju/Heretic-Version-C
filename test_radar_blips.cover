@@ -1,0 +1,256 @@
+    1: """Test radar blip (tactical_radar_blips + duong blip cua tactical_hud_renderer).
+       
+       EMA doc lap voi FPS, afterglow live -> fading -> het, loai dan thuong khoi radar,
+       key bounded, va pixel that su cua renderer.
+       
+       Rang buoc ket (gate): duong goi cu `render_hud(...)` khong truyen blips phai ra
+       DUNG cong thuc polar cua ham truoc khi co blip store — kiem bang cach viet lai cong
+       thuc cu doc lap trong file nay, khong goi lai code moi. Voi don vi vuot 100m thi
+       khong con "0 pixel khac nhau" nua: vong cu ve don vi do ra top edge (chi pixel
+       clamp), vong moi clamp ban kinh ve dung vong 100m. Do lech ra thanh so o cuoi.
+       
+       Chay: test_radar_blips.py
+       """
+    1: import math
+    1: import random
+    1: import sys
+       
+    1: import numpy as np
+       
+    1: from tactical_hud_renderer import (BLUE, MINIMAP_SIZE, RED, RED_DIM, WARN_RANGE_M, _rot_xy,
+                                          draw_minimap, render_hud)
+    1: from tactical_radar_blips import (AFTERGLOW_S, BEARING_ANGLE, EMA_TAU_S, STALE_LIVE_S,
+                                         STATE_FADING, STATE_LIVE, BlipStore, blips_from_legacy,
+                                         enemy_blips, polar_to_enu)
+    1: from tactical_slm import DANGEROUS_TARGETS
+       
+    1: W, H = 1280, 720
+    1: S = MINIMAP_SIZE
+    1: OX, OY = W - S - 12, 12
+    1: CX, CY = OX + S // 2, OY + S // 2
+    1: PPM = (S / 2 - 12) / WARN_RANGE_M
+       # Day cham UAV (mac dinh gan tam) ra duoi cung map: khong chen vao vi tri blip test
+    1: UAV_FAR = (0.5, 0.995)
+       
+       
+    1: def full_red(frame):
+           """So pixel do dam exact (blip live: cham dan R5 + ring R8)."""
+    4:     return int(np.count_nonzero(np.all(frame == np.array(RED, np.uint8), axis=-1)))
+       
+       
+    1: def is_blip_pixel(frame, x, y):
+           """Pixel (x,y) thuoc blip, cho phep bi de mot net mong.
+       
+           Mui ten N va vong khoang cach duoc ve SAU blip nen chang len mot pixel cua no
+           bang AA: do tinh do (0,0,255) + vang (0,220,255) ra (0,45,255) — van la do
+           vuot troi nhung khong con exact RED. Mong muon exact o day se bao dong gia.
+           Rieng mui ten N (G=220) thi R > G + 80 thoat, nen khong nham."""
+  200:     b, g, r = (int(v) for v in frame[y, x])
+   40:     return r > 150 and r > g + 80 and b < 80
+       
+       
+    1: def dim_red(frame):
+           """So pixel do dim (blip fading: vien R6, AA tron voi nen DARK nen chi exact
+           match it hon 1) — loai tru RED dam (R=255) va vong xanh la (R=0)."""
+    2:     a = frame.astype(int)
+    2:     r, g, b = a[..., 2], a[..., 1], a[..., 0]
+    2:     return int(np.count_nonzero((r >= 40) & (r <= 170) & (g < 60) & (b < 60)))
+       
+       
+    1: def clamp_x(v):
+   41:     return max(OX + 4, min(OX + S - 4, v))
+       
+       
+    1: def old_polar_px(dist, angle_deg, heading_deg):
+           """Vong blip polar cua ham CU, viet lai doc lap de lay lam chuan."""
+   40:     phi = math.radians(90.0 - heading_deg) if heading_deg is not None else 0.0
+   40:     a = math.radians(angle_deg) + phi
+   40:     d = min(dist, WARN_RANGE_M)
+   40:     x = clamp_x(int(CX + math.cos(a) * d * PPM))
+   40:     y = max(OY + 4, min(OY + S - 4, int(CY - math.sin(a) * d * PPM)))
+   40:     return x, y
+       
+       
+    1: def old_cartesian_px(dx, dy, heading_deg):
+           """Vong blip Cartesian (gps_units) cua ham CU — khong clamp khoang cach."""
+    1:     phi = math.radians(90.0 - heading_deg) if heading_deg is not None else 0.0
+    1:     if phi:
+               dx, dy = _rot_xy(dx, dy, phi)
+    1:     x = clamp_x(int(CX + dx * PPM))
+    1:     y = max(OY + 4, min(OY + S - 4, int(CY - dy * PPM)))
+    1:     return x, y
+       
+       
+    1: def settle(fps, seconds):
+           """EMA cua mot buoc nhay 0 -> 30m, chay that suec `seconds` o `fps` khung/giay."""
+    2:     st = BlipStore()
+    2:     n = int(fps * seconds)
+    2:     dt = seconds / n
+    2:     st.update("k", 0.0, 0.0, 0.0, "enemy")
+  102:     for i in range(1, n + 1):
+  100:         st.update("k", 30.0, 0.0, i * dt, "enemy")
+    2:     return st.items(seconds)[0][0]
+       
+       
+    1: def main():
+    1:     fails = []
+    1:     rng = random.Random(20261207)
+       
+    1:     def check(name, cond, detail=""):
+   33:         print(f"  [{'PASS' if cond else 'FAIL'}] {name} {detail}")
+   33:         if not cond:
+                   fails.append(name)
+       
+           # --- EMA: snap lan dau, sau do theo thoi gian chu khong theo so khung ---
+    1:     st = BlipStore()
+    1:     st.update("k", 30.0, 0.0, 100.0, "enemy")
+    1:     dx0 = st.items(100.0)[0][0]
+    1:     check("lan update dau = SNAP, khong truot tu tam map vao", abs(dx0 - 30.0) < 1e-12)
+    1:     dt15 = 1.0 / 15.0
+    1:     st.update("k", 60.0, 0.0, 100.0 + dt15, "enemy")
+    1:     a15 = 1.0 - math.exp(-dt15 / EMA_TAU_S)
+    1:     dx1 = st.items(100.0 + dt15)[0][0]
+    2:     check("buoc thu 2 = EMA mot buoc (60 -> 30 + 30*a)", abs(dx1 - (30.0 + 30.0 * a15)) < 1e-9,
+    1:           f"(a={a15:.4f}, dx={dx1:.3f})")
+       
+    1:     r15, r35 = settle(15, 2.0), settle(35, 2.0)
+    1:     exact = 30.0 * (1.0 - math.exp(-2.0 / EMA_TAU_S))
+    2:     check("EMA doc lap voi FPS: 2.0s o 15 FPS == 35 FPS == cong thuc lien tuc",
+    1:           abs(r15 - r35) < 1e-9 and abs(r15 - exact) < 1e-9,
+    1:           f"(15fps={r15:.6f} 35fps={r35:.6f} exact={exact:.6f})")
+    1:     check("sau 5 tau (2.0s) con so du < 1m", 30.0 - r15 < 1.0, f"(so du {30.0 - r15:.3f}m)")
+       
+    1:     st.update("k", 99.0, 99.0, 9.0, "enemy")   # timestamp lui -> dt < 0
+    2:     check("timestamp lui (dt<=0) giu nguyen vi tri, khong EMA nguoc",
+    1:           abs(st.items(9.0)[0][0] - dx1) < 1e-9)
+       
+           # --- Afterglow: live -> fading -> het, va fading dung vi tri cuoi ---
+    1:     st = BlipStore()
+    1:     st.update("k", 5.0, 7.0, 100.0, "enemy")
+    2:     check(f"age <= {STALE_LIVE_S}s -> live",
+    1:           st.items(100.0 + STALE_LIVE_S)[0][3] == STATE_LIVE)
+    2:     check(f"{STALE_LIVE_S}s < age <= {AFTERGLOW_S}s -> fading",
+    1:           st.items(100.0 + STALE_LIVE_S + 0.1)[0][3] == STATE_FADING)
+    2:     check("fading dung vi tri CUOI, khong tiep tuc chay theo du lieu cu",
+    1:           st.items(101.0)[0][:2] == st.items(102.0)[0][:2] == (5.0, 7.0))
+    1:     check(f"age > {AFTERGLOW_S}s -> mat khoi items()", st.items(100.0 + AFTERGLOW_S + .01) == [])
+    1:     check("prune() xoa key qua afterglow", st.prune(100.0 + AFTERGLOW_S + .01) == 1 and len(st) == 0)
+       
+    1:     st = BlipStore()
+  501:     for i in range(500):
+  500:         st.update(f"trk:{i}", float(i), 0.0, 1000.0 + i, "enemy")
+  500:         st.prune(1000.0 + i)
+    2:     check("store bounded khi prune moi khung (500 track lien tieu)", len(st) <= 3,
+    1:           f"(len={len(st)}, con song {AFTERGLOW_S}s / dt khung)")
+       
+           # --- Loc + keying + polar -> Cartesian ---
+    2:     tac = [{"target": "person", "distance_m": 50.0, "angle_deg": 0.0, "track_id": 1},
+    1:            {"target": "soldier", "distance_m": 40.0, "angle_deg": 90.0, "track_id": 2},
+    2:            {"target": "car", "distance_m": 30.0, "angle_deg": 180.0, "track_id": 3,
+    1:             "side": "friendly"},
+    1:            {"target": "truck", "distance_m": 20.0, "bearing": "Đông"}]
+    1:     eb = enemy_blips(tac, DANGEROUS_TARGETS, 100.0)
+    4:     keys = [b[0] for b in eb]
+    2:     check("person (dan thuong) khong len radar", "trk:1" not in keys and len(eb) == 2,
+    1:           f"(keys={keys})")
+    1:     check("side=friendly khong vao danh sach blip dich", "trk:3" not in keys)
+    1:     check("co track_id -> key 'trk:<id>'", keys[0] == "trk:2")
+    1:     check("khong track_id -> key 'det:<class>' (bounded theo so class)", keys[1] == "det:truck")
+    1:     truck = eb[1]
+    2:     check("thieu angle_deg -> fallback theo bearing ('Đông' = 0 = Dong)",
+    1:           abs(truck[1] - 20.0) < 1e-9 and abs(truck[2]) < 1e-9,
+    1:           f"({truck[1]:.4f}, {truck[2]:.4f})")
+    2:     check("BEARING_ANGLE du 4 phuong vi", BEARING_ANGLE == {"Đông": 0, "Bắc": 90,
+    1:                                                             "Tây": 180, "Nam": 270})
+    1:     ex_, ey_ = polar_to_enu(40.0, 90.0)
+    1:     check("polar_to_enu(40m, 90=Bac) = (0, 40)", abs(ex_) < 1e-12 and abs(ey_ - 40.0) < 1e-12)
+    1:     ex2, ey2 = polar_to_enu(40.0, 0.0)
+    1:     check("polar_to_enu(40m, 0=Dong) = (40, 0)", abs(ex2 - 40.0) < 1e-12 and abs(ey2) < 1e-12)
+    1:     worst_rt = 0.0
+  501:     for _ in range(500):
+  500:         d = rng.uniform(0.5, 300.0)
+  500:         rx, ry = polar_to_enu(d, rng.uniform(0.0, 360.0))
+  500:         worst_rt = max(worst_rt, abs(math.hypot(rx, ry) - d))
+    2:     check("polar_to_enu bao toan khoang cach (500 diem, 0.5-300m)", worst_rt < 1e-9,
+    1:           f"(max {worst_rt:.2e}m)")
+       
+           # --- Renderer: pixel that su ---
+    1:     f = np.zeros((H, W, 3), np.uint8)
+    1:     draw_minimap(f, [(0.0, 40.0, "enemy", STATE_LIVE)], uav_frac=UAV_FAR)
+    1:     ex, ey = int(CX), int(CY - 40.0 * PPM)
+    6:     check("blip 40m Bac -> cham dan dung pixel", tuple(int(v) for v in f[ey, ex]) == RED,
+    5:           f"(pixel={tuple(int(v) for v in f[ey, ex])})")
+    2:     check("blip live = cham dan + ring (nhieu pixel do dam)", full_red(f) > 20,
+    1:           f"({full_red(f)} px)")
+       
+    1:     f = np.zeros((H, W, 3), np.uint8)
+    1:     draw_minimap(f, [(0.0, 40.0, "enemy", STATE_FADING)], uav_frac=UAV_FAR)
+    1:     check("fading = RONG (khong con cham dan)", full_red(f) == 0, f"({full_red(f)} px)")
+    1:     check("fading = vien do dim o ban kinh 6", dim_red(f) > 5, f"({dim_red(f)} px)")
+    2:     check("ma fading khac ma live (phan biet duoc 'vo hinh' vs 'that su rut lui')",
+    1:           RED_DIM != RED)
+       
+           # --- Heading-up: dich o huong bay phai nam len tren map ---
+    1:     f = np.zeros((H, W, 3), np.uint8)
+    1:     draw_minimap(f, [(100.0, 0.0, "enemy", STATE_LIVE)], heading_deg=0.0, uav_frac=UAV_FAR)
+    2:     check("heading 0 (nhin ve Dong): target Dong nam len tren map",
+    5:           tuple(int(v) for v in f[int(CY - 100.0 * PPM), int(CX)]) == RED)
+    1:     f = np.zeros((H, W, 3), np.uint8)
+    1:     draw_minimap(f, [(100.0, 0.0, "enemy", STATE_LIVE)], heading_deg=None, uav_frac=UAV_FAR)
+    2:     check("North-up: target Dong nam ben phai (khong xoay)",
+    5:           tuple(int(v) for v in f[int(CY), int(CX + 100.0 * PPM)]) == RED)
+       
+           # --- GATE: duong goi cu == cong thuc polar cu ---
+    1:     bad = []
+   41:     for _ in range(40):
+   40:         dist = rng.uniform(15.0, 90.0)     # > 15m de khong trung cham lich o tam
+   40:         ang = rng.uniform(0.0, 360.0)
+   40:         hdg = rng.choice([None, 0.0, 37.0, 90.0, 180.0, 270.0])
+   40:         ddx, ddy = polar_to_enu(dist, ang)
+   40:         fr = np.zeros((H, W, 3), np.uint8)
+   40:         draw_minimap(fr, [(ddx, ddy, "enemy", STATE_LIVE)], heading_deg=hdg, uav_frac=UAV_FAR)
+   40:         ox_, oy_ = old_polar_px(dist, ang, hdg)
+   40:         if not is_blip_pixel(fr, ox_, oy_):
+                   bad.append((round(dist, 1), round(ang, 1), hdg))
+    2:     check("40 cau ngau nhien (15-90m x 6 heading): blip nam dung pixel vong polar cu",
+    1:           not bad, f"(le {len(bad)}/40) {bad[:3]}")
+       
+           # --- GATE: clamp ban kinh don vi vuot 100m (thay doi hanh vi duy nhat) ---
+    1:     f = np.zeros((H, W, 3), np.uint8)
+    1:     draw_minimap(f, [(0.0, 140.0, "friendly", STATE_LIVE)], uav_frac=UAV_FAR)
+    1:     new_px = (int(CX), int(CY - WARN_RANGE_M * PPM))
+    1:     old_px = old_cartesian_px(0.0, 140.0, None)
+    2:     check("don vi 140m duoc clamp ve dung vong 100m (khong bi day ra goc map)",
+    5:           tuple(int(v) for v in f[new_px[1], new_px[0]]) == BLUE,
+    5:           f"(pixel={tuple(int(v) for v in f[new_px[1], new_px[0]])}, mong {BLUE})")
+    3:     print(f"    [INFO] don vi 140m Bac, North-up: cu {old_px} -> moi {new_px} "
+    2:           f"(lech {abs(old_px[1] - new_px[1])}px = {abs(old_px[1] - new_px[1]) / PPM:.1f}m "
+                 f"tren map; true-range cu ~40m lech)")
+       
+           # --- Adapter legacy + render_hud end-to-end ---
+    2:     leg = blips_from_legacy([{"distance_m": 25.0, "bearing": "Nam", "side": "enemy"}],
+    1:                             [(3.0, 4.0, "friendly")])
+    2:     check("blips_from_legacy: 1 dich + 1 dong doi, tat ca 'live'",
+    4:           len(leg) == 2 and all(b[3] == STATE_LIVE for b in leg) and leg[1][:3] == (3.0, 4.0, "friendly"),
+    1:           f"({leg})")
+    2:     check("blips_from_legacy dung BEARING_ANGLE khi thieu angle_deg ('Nam' = 270)",
+    1:           abs(leg[0][0]) < 1e-9 and abs(leg[0][1] + 25.0) < 1e-9, f"({leg[0][:2]})")
+       
+    2:     hud_tac = [{"target": "soldier", "distance_m": 30.0, "bearing": "Tây", "angle_deg": 180.0,
+    1:                 "box": (100, 100, 200, 300), "side": "enemy"}]
+    1:     f = np.zeros((H, W, 3), np.uint8)
+    1:     out = render_hud(f, hud_tac, "CANH BAO", 0.5, (0.2, 0.2), [(0.0, 30.0, "friendly")])
+    2:     check("render_hud duong cu (khong truyen blips) van chay + dung kich thuoc",
+    1:           out.shape == (H, W, 3))
+    1:     f = np.zeros((H, W, 3), np.uint8)
+    1:     out = render_hud(f, [], None, 0.5, blips=[(0.0, 40.0, "enemy", STATE_FADING)])
+    1:     check("render_hud nhan blips tu store (duong moi)", out.shape == (H, W, 3))
+       
+    1:     if fails:
+               print(f"\n{len(fails)} check THAT BAI: {fails}")
+               sys.exit(1)
+    1:     print("\nTOAN BO CHECK PASS")
+       
+       
+    1: if __name__ == "__main__":
+    1:     main()
