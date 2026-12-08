@@ -1,26 +1,35 @@
-"""Stage a held-out K2 evaluation set from combat footage no weight has trained on.
+"""DO NOT USE. Stages K2 held-out frames, but every K2 frame on disk is already trained on.
 
-Why this exists: every labeled K2 frame is already inside the training sets. The Roboflow
-pool `dataset/k2-combat-labeling` holds 1467 files that collapse to 740 distinct source
-frames (Roboflow exports 1-4 `.rf.<hash>` augmentation variants per frame). Those 740
-frames were merged into `heretic-8c/train` (690 of them) and into `heretic-6c/train`
-(all 740), so no labeled K2 frame is held out anywhere and no K2-domain number measured
-against them is honest.
+Measured false on 2026-12-07. check_k2_heldout_leakage.py found 90 of the 150 frames this
+script stages to be pixel-identical (dHash <= 6 of 64 bits) to a frame already inside
+heretic-6c/train, and profile_k2_pool_source_clips.py traced all 1467 pool images to the
+four clips on disk -- cyclops4 519, tobrazky 499, soledar 332, cyclops5 117 -- with none
+unaccounted for. All four clips were uploaded. No clean K2 footage remains.
 
-Where clean frames come from: four raw clip extractions live in `assets/k2-*-frames`.
-The pool's source frames are numbered 1..809, which only `k2-cyclops4` (834 frames) can
-produce -- the other three clips are shorter than 809 and no pair/triple of them sums to
-809 either, so the pool came from cyclops4 alone. That leaves `k2-cyclops5` (467),
-`k2-soledar` (449) and `k2-tobrazky` (650) = 1566 frames that were never uploaded and
-therefore never seen by any weight trained on the pool, including the production
-`weights/yolo26s-military-6c-1280.pt`.
+Why the original reasoning failed. The pool's largest source frame number is 0809 and only
+k2-cyclops4 (834 frames) is long enough to produce it, so cyclops4 was uploaded -- that half
+holds. The conclusion drawn from it, that the other three clips were not, does not follow:
+those clips also number their frames from 0001, so they sit inside the same 1..809 range and
+numbering cannot distinguish them.
 
-This script samples evenly spaced frames from those three clips and copies them into
-`dataset/k2-heldout/images/`. It does NOT produce labels: K2 annotation is a 2-class
-project (military_vehicle, soldier) and the labels have to come from a human. Upload the
-staged images to Roboflow, label them, export, then remap the class ids to the 6-class
-schema (military_vehicle 0 -> 5, soldier 1 -> 1) into `dataset/k2-heldout/labels/` with
-the same `<clip>__<stem>.txt` naming. Empty label files are valid negative samples.
+Two further corrections. README.roboflow.txt states no augmentation was applied, so the
+`.rf.<hash>` suffix is Roboflow disambiguating same-named uploads from different clips, not
+an augmentation variant; and the pool's 740 "base frames" are 740 frame numbers, each
+carrying up to four images from four different clips.
+
+What a real held-out set needs: new footage, split by clip rather than by file. A per-file
+split puts near-identical frames from one clip on both sides of the boundary -- that is what
+invalidated heretic-8c/domainval-k2, where 32% of 220 images are pixel-identical to a frame
+in heretic-8c/train despite zero filename overlap. Run check_k2_heldout_leakage.py against
+the new frames before spending any annotation effort.
+
+How it works, kept for reference: it samples evenly spaced frames from the three clips in
+HELDOUT_CLIPS and copies them into `dataset/k2-heldout/images/`. It does NOT produce labels.
+K2 annotation is a 2-class project (military_vehicle, soldier) and the labels have to come
+from a human. Upload the staged images to Roboflow, label them, export, then remap the class
+ids to the 6-class schema (military_vehicle 0 -> 5, soldier 1 -> 1) into
+`dataset/k2-heldout/labels/` with the same `<clip>__<stem>.txt` naming. Empty label files
+are valid negative samples.
 
 The yaml declares the full 6-class schema on purpose: ultralytics matches dataset class
 ids against the model's class ids and does not remap, so a 2-class yaml cannot be scored
@@ -40,7 +49,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "dataset" / "k2-heldout"
 
-# Clips whose frames never reached the labeled pool (see module docstring).
+# Clips staged below. All three were in fact uploaded to Roboflow; see module docstring.
 HELDOUT_CLIPS = ("k2-cyclops5", "k2-soledar", "k2-tobrazky")
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png"}

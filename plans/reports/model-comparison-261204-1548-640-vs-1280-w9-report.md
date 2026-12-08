@@ -18,7 +18,9 @@ Ngày: 2026-12-04 | Mục đích: chọn model W9 cho runtime laptop (RTX 3050 4
 | yolo26s-640 | 0.649 | 0.397 | 0.624 | 0.656 |
 | **yolo26s-1280** | **0.763** | **0.489** | **0.649** | **0.772** |
 
-26s-1280 > 26s-640: **+11.4 điểm mAP50 (+17.6%)**, +9.2 điểm mAP50-95. 26s ≥ 11s ở cả 2 resolution.
+26s-1280 > 26s-640: **+11.4 điểm mAP50 (+17.6%)**, +9.2 điểm mAP50-95.
+
+Về **tổng**, 26s-640 ≥ 11s-640 (0.649 vs 0.642). **Không có run 11s ở 1280** nên không so được ở độ phân giải đó. **Theo từng lớp, ở 640 YOLO11s nhỉnh hơn 4/6 lớp** (military_vehicle 0.951 vs 0.945, soldier 0.893 vs 0.879, car 0.689 vs 0.679, truck 0.335 vs 0.331); 26s chỉ thắng person (0.593 vs 0.551) và motorcycle (0.465 vs 0.435). Chênh lệch nhỏ và nằm trong nhiễu đo giữa các lần chạy nên **không kết luận được kiến trúc nào tốt hơn ở 640** — việc chọn 26s dựa vào kết quả 1280 (0.763, soldier recall 0.908), không dựa vào 640. (Sửa 08/12: câu "26s ≥ 11s ở cả 2 resolution" trước đây sai — nó chỉ đúng ở tổng, và 11s chưa từng được chạy ở 1280.)
 
 ### Per-class mAP50 (640 → 1280)
 
@@ -49,7 +51,13 @@ Ngày: 2026-12-04 | Mục đích: chọn model W9 cho runtime laptop (RTX 3050 4
 - **Soldier — lớp quyết định (nguy cơ nhầm person):** recall tốt nhất mọi thời điểm **0.908** (640: 0.880, 11s: 0.890) → tỉ lệ lính bị bỏ sót giảm ~12% → ~9%. mAP50-95 0.568→0.602 (box chính xác hơn). mAP50 gần như đi ngang (0.879→0.883) vì soldier đã saturate ở 640 — lợi thế chính là localization + recall.
 - **Person precision 0.498** = confusion person↔soldier vẫn còn, nhưng person không phải target alert nên FP person không kích hoạt cảnh báo; hướng xử lý đã chốt: thêm data soldier (Roboflow), không sửa code.
 - **Điểm yếu còn lại:** truck 0.494 (ít data nhất), motorcycle precision 0.393 (nhiều FP). Cả 2 không phải mục tiêu cảnh báo chính của HUD.
-- **FPS (đo trên LAPTOP, Asus TUF F15 RTX 3050 4GB):** 30–35 FPS ổn định @1280 với `--fp16` (print `[FPS]` đo end-to-end 30 khung, gồm track + telemetry + render HUD). AC8 ≥15: **vượt gấp đôi**. Số đo với weight epoch-41 — cùng kiến trúc/yaml imgsz như best.pt nên FPS kỳ vọng không đổi. Clip test: `k2_4_combat.mp4` (local laptop, chưa xác nhận resolution).
+- **FPS (đo trên LAPTOP, Asus TUF F15 RTX 3050 4GB):** 30–35 FPS ổn định @1280 với `--fp16` (print `[FPS]` đo end-to-end 30 khung, gồm track + telemetry + render HUD). AC8 ≥15: **vượt gấp đôi**. Số đo với weight epoch-41 — cùng kiến trúc/yaml imgsz như best.pt nên FPS kỳ vọng không đổi.
+
+Clip test `k2_4_combat.mp4` trên laptop = clip k2-cyclops4: **1280×720, 29.97 fps** (đã xác nhận bằng cách probe bản cùng clip trên server — cả bản gốc và bản h264 đều 1280×720). Nên số 30–35 FPS này **so được trực tiếp** với bench 29.0 fps @1280×720 trong `docs/network-setup.md:253`, không phải suy diễn.
+
+Phép đo không thể bị phồng: `heretic_phase4_hud.py:269-270` có `if not success: break` đứng trước mọi phép đo, còn `fps_n += 1` (dòng 301) chỉ chạy sau khi frame đã đi qua đủ detect + track + telemetry + render + imshow. Nếu giải mã lỗi thì chương trình thoát ngay và **không in `[FPS]` nào cả** — nên hễ đã thấy số 30–35 thì frame thật đã chạy qua pipeline.
+
+**Nhưng còn một điểm phải xác nhận:** bản gốc clip k2-cyclops4 là **AV1** (fourcc `AV01`), và OpenCV trên server **không giải mã được** — probe trả `read=False` kèm `Failed to get pixel format`. Chỉ bản `-h264` đọc được (`read=True`, `(720, 1280)`). Người test nói đã test thẳng file tải về, chưa chuyển h264 → hoặc OpenCV trên laptop giải mã được AV1 (bản build khác server), hoặc file đã test thực ra là bản h264. Cần chạy thử 3 dòng trên laptop để chốt.
 - **Kỹ thuật đã verify:** `quantize=16` trong ultralytics 8.4.162 = FP16, **thay thế `half=True` đã deprecated** (`predictor.py:459`: `fp16=self.args.quantize == 16`; weight runtime = `torch.float16`). Edit của user trong `heretic_phase4_hud.py` là chuẩn.
 
 ## Quyết định W9
@@ -67,5 +75,5 @@ Ngày: 2026-12-04 | Mục đích: chọn model W9 cho runtime laptop (RTX 3050 4
 
 ## Câu hỏi mở
 
-1. Resolution clip `k2_4_combat.mp4` là bao nhiêu? (30–35 FPS hợp lệ nhất khi so trên cùng clip 720p chuẩn)
+1. ~~Resolution clip `k2_4_combat.mp4` là bao nhiêu?~~ **Đã chốt 08/12: 1280×720, 29.97 fps** (probe bản cùng clip k2-cyclops4 trên server). Còn mở: OpenCV trên laptop có giải mã được bản AV1 gốc không, hay file đã test thực ra là bản h264 — cần chạy probe 3 dòng trên laptop để chốt.
 2. Truck/motorcycle precision thấp có cần xử lý trước demo, hay chấp nhận (không phải target alert chính)?

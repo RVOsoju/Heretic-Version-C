@@ -122,39 +122,34 @@ chứa epoch 40–100 (61 epoch, `:333`). Nhưng `weights/yolo26s-military-8c-k2
   trong checkpoint đều bị đợt resume ghi đè thành `last.pt`. Chỉ suy ra được nó khởi đầu từ một
   trong hai weight 26s-8c (rebal 0.6314 / base 0.6315 — chênh nhau không đáng kể).
 
-### 5.2 Leakage: `domainval-k2` nằm **bên trong** tập train
+### 5.2 Leakage K2 — cơ chế thật là **trùng gần**, không phải trùng tên
 
-So khớp tên gốc Roboflow (bỏ hậu tố augmentation `.rf.<hash>`) giữa `domainval-k2/images` và
-`heretic-8c` các split — `domainval-k2` 220 ảnh → 197 tên nguồn duy nhất:
+Bản trước của mục này đưa ra hai con số **sai**, cả hai từ cùng một lỗi: chuẩn hóa tên file pool về
+"số frame nguồn" rồi so các số đó. Bốn clip K2 đều đánh số từ `0001`, nên số frame **trùng nhau
+giữa các clip** — phép so đó đếm cả trùng giả. Đo lại bằng tên file chính xác + dHash 64 bit:
 
-| Split | Số ảnh | Trùng tên file chính xác | Trùng **tên nguồn** Roboflow |
-|---|---|---|---|
-| train | 27938 | 0 | **147 / 197** frame K2 = **74.6%** |
-| val | 3343 | 0 | 0 |
-| test | 3187 | 0 | 0 |
+| Phép đo | Kết quả |
+|---|---|
+| Pool → `heretic-6c/train` | **1467/1467 (100%)** — `prepare_heretic_6c_dataset.py:54` khai `"splits": {"train": "train"}`, đổ nguyên pool, không chừa phần held-out |
+| Pool → `heretic-8c/train` | 1247/1467 (85.0%) — `merge_k2_combat_into_heretic8c.py` chia 85/15 |
+| `domainval-k2` → `heretic-8c/train`, **trùng tên file** | **0/220 (0%)** — tách sạch về tên |
+| `domainval-k2` → K2 trong `heretic-8c/train`, **trùng gần** (dHash) | **70/220 (32%) ≤ 2 bit** · 121/220 (55%) ≤ 6 bit · 171/220 (78%) ≤ 12 bit · max 20 |
+| `domainval-k2` → `heretic-6c/train` | **220/220 (100%)** |
 
-Cụ thể: **259 ảnh trong `train/images` (0.93% tổng train) chính là frame K2**, chỉ khác
-`.rf.<hash>`. Không ảnh nào lọt vào val hay test.
+**Cơ chế thật:** chia 85/15 **theo từng file**, không theo clip. Hai frame kề nhau cùng một clip
+rơi vào hai bên với xác suất ~85%, nên 32% ảnh `domainval-k2` có một bản gần giống nằm ngay bên
+train. `domainval-k2` vẫn bị nhiễm dù tên file không trùng một chữ nào.
 
-→ **`domainval-k2` là tập train, không phải tập held-out.** Số 0.9725 chỉ nói "model học thuộc dữ
-liệu nó đã thấy", **không** phải bằng chứng generalization sang domain K2. Kết luận "fine-tune K2
-giúp model trên domain K2" **không có bằng chứng** với data hiện có; muốn đo thật phải có frame K2
-held-out chưa từng vào train.
+→ **Số 0.9725 vẫn vô hiệu**, nhưng vì lý do khác lý do bản trước ghi. Kết luận "fine-tune K2 giúp
+model trên domain K2" vẫn **không có bằng chứng** với data hiện có.
 
-**Nặng hơn với weight production.** Pool K2 gốc có **1467 file nhưng chỉ 740 frame nguồn** —
-Roboflow xuất 1–4 biến thể augmentation (`.rf.<hash>`) cho mỗi frame (317 frame ×1, 173 ×2,
-196 ×3, 54 ×4 = 1467). `prepare_heretic_6c_dataset.py:54` khai `"splits": {"train": "train"}` —
-đổ **toàn bộ** split train của K2 vào `heretic-6c/train`, không chừa phần held-out nào:
+**Và nặng hơn với weight production.** `heretic-6c/train` chứa **toàn bộ** pool (1467/1467), nên
+`domainval-k2` nhiễm 100% đối với `yolo26s-military-6c-1280.pt`. Không tồn tại frame K2 nào
+held-out cho weight đang chạy.
 
-| Dataset | Frame K2 trong train | Tỷ lệ trên 740 frame nguồn |
-|---|---|---|
-| `heretic-8c/train` (27938 ảnh, prefix `k2_`) | 690 | 93.2% |
-| **`heretic-6c/train`** (25737 ảnh, prefix `k2__`) | **740** | **100%** |
-
-`domainval-k2` cũng vậy: 197 frame, **197/197 (100%)** nằm trong `heretic-6c/train`.
-
-→ **Không tồn tại frame K2 nào held-out đối với `yolo26s-military-6c-1280.pt`.** Mọi số đo trên
-domain K2 với weight này đều là đo thuộc lòng.
+**Bài học cho lần sau:** mọi phép đo leakage trên dữ liệu video phải theo **clip**, không theo
+file. Chia theo file là chia theo từng frame của cùng một chuỗi video → luôn tạo trùng gần hai bên
+ranh giới.
 
 ### 5.3 Phần còn lại của §5 vẫn đúng
 
@@ -167,50 +162,261 @@ epoch sau mới về lại 0.625 — **vẫn dưới 0.6315 của base**. Không
 - Log `k2-retrain.log:400` còn một lỗi bỏ sau: `SyntaxError: dataset/heretic-8c/domainval-k2.yaml
   'train:' key missing` — yaml này chỉ để val, không train được.
 
-### 5.4 Tập K2 held-out mới — đã stage, còn thiếu nhãn
+### 5.4 Tập K2 held-out — đã stage, rồi bị chính phép thử bác bỏ (07/12)
 
-Frame sạch duy nhất còn lại là **frame chưa từng annotate**, không phải frame tách từ pool 740
-(đã dính hết). Trên đĩa có 4 clip trích từ video K2, tổng 2400 frame:
+Bản trước của mục này khẳng định 3 clip (`cyclops5` / `soledar` / `tobrazky`) chưa từng upload,
+dựa trên suy luận từ đánh số frame. **Khẳng định đó SAI**, và suýt khiến cậu bỏ 2–3 tiếng annotate
+cho một tập dữ liệu nhiễm. Ba phép đo ngày 07/12 bác bỏ nó.
 
-| Clip | Frame | Pool có dùng? | Căn cứ |
+**Sai ở đâu.** `dataset/k2-combat-labeling/README.roboflow.txt` ghi rõ *"No image augmentation
+techniques were applied"* → hậu tố `.rf.<hash>` **không phải** ảnh augment. Nó là cơ chế Roboflow
+phân biệt các file **trùng tên** khi upload. Bốn clip đều đánh số từ `0001`, nên frame `0001` của
+cả bốn clip cùng tồn tại trong pool dưới bốn ảnh khác nhau. Bản trước của §5.2 gọi pool là
+"1467 file = 740 frame gốc + biến thể augmentation" — **cả hai vế đều sai**: 1467 là số ảnh, 740 là
+**số frame khác nhau**, và mỗi số frame chứa tới 4 ảnh đến từ 4 clip khác nhau.
+
+**Bằng chứng.** Ba script mới, dùng dHash 64 bit; hiệu chỉnh thực tế cho thấy cùng frame → 0–2 bit,
+khác frame → 16–25 bit, nên ngưỡng 6 bit là separation sạch:
+
+| Phép đo | Kết quả |
+|---|---|
+| Nguồn gốc 1467 ảnh pool | cyclops4 519 · tobrazky 499 · soledar 332 · cyclops5 117 — **0 ảnh không truy được nguồn** |
+| Số frame mà các ảnh cùng số đến từ nhiều clip | **739/740 (100%)** — vd `0001` → cyclops4 + cyclops5 + soledar |
+| Frame thô có mặt trong pool | **1321/2400 (55%)** — tobrazky 71% · soledar 67% · cyclops4 54% · cyclops5 22% |
+| 150 frame held-out đã stage | **89–90/150 (59–60%) trùng pixel** (dHash ≤ 6, median 0) với frame trong tập train |
+
+61 frame còn lại cô lập cục bộ — frame cùng clip gần nhất đã nằm trong pool cách ~247 frame và 21
+bit, tức đúng nền "không liên quan". Nhưng sự cô lập đó là **artifact của việc upload rải rác**,
+không phải bảo đảm về domain mới; hơn nữa 61 frame × ~3 box/ảnh ≈ 185 box là quá ít cho một mAP có
+ý nghĩa. Không nên annotate.
+
+**Kết luận: trên đĩa không còn footage K2 sạch nào.** `assets/` chỉ chứa 4 clip này; các `.mp4`
+còn lại đều là bản transcode h264 hoặc bản render detect của chính chúng. Muốn có tập K2 held-out
+thật thì phải có footage mới (chuyến bay đo B1 hoặc footage từ Mini 2).
+
+**Không mất gì về chuẩn.** AC7 (`docs/project-overview-pdr.md:91`) chỉ yêu cầu val trên MVRSD +
+VisDrone + soldier với mAP50 ≥ 0,75, cộng 1 clip demo có lính + xe quân sự — **không yêu cầu claim
+generalization sang domain K2**. Weight 6c-1280 đạt 0,758 trên val 6c (§6.1). Footage K2 là phần
+thêm có giá trị, không phải chuẩn phải đạt.
+
+**Script còn lại làm gì.** `prepare_k2_heldout.py` vẫn chạy và vẫn stage được, nhưng tiền đề của nó
+đã sai — đừng dùng cho đến khi có footage mới. `check_k2_heldout_leakage.py`,
+`profile_k2_pool_source_clips.py`, `measure_k2_heldout_neighbor_leakage.py` là bộ công cụ đo
+leakage; chạy lại được trên bất kỳ tập frame nào so với pool, và nên chạy **trước khi** annotate
+bất kỳ tập dữ liệu mới nào.
+
+Một ràng buộc vẫn đúng nếu sau này làm tập held-out: yaml phải khai đủ 6 lớp vì ultralytics đối
+chiếu id lớp của dataset với id của model, không remap — nên chỉ 2 dòng `soldier` và
+`military_vehicle` của bảng val có nghĩa, dòng `all` không dùng được.
+
+### 5.5 Khôi phục phép đo K2 — split theo clip, không annotate, không tải lại (08/12)
+
+§5.4 nói "không còn footage K2 sạch". Đúng cho **footage mới**, nhưng nếu hiểu thành "phải bỏ
+K2" thì sai. K2 vẫn là data train hợp lệ — và chiếm hơn nửa lớp soldier. Cái mất là **khả năng
+đo**, không phải data. Phép đo khôi phục được bằng cách chia train/val **theo clip** thay theo file.
+
+**Vì sao K2 không thể bỏ.** Đếm box trong `heretic-6c`:
+
+| Nguồn | box `soldier` ở train | box `soldier` ở val |
+|---|---|---|
+| K2 | **3836 (56,3%)** | **0** |
+| mendeley | 2983 | 251 |
+| **tổng** | **6819** | **251** |
+
+Và `heretic-6c/val` **không có ảnh K2 nào**: soldier AP 0,883–0,895 ở §6.1 được đo trên 251 box
+của mendeley duy nhất, chưa từng chạm footage chiến thuật thật. Đó đúng là lỗ hổng mà 0,9725 từng
+lấp. Bỏ K2 = bỏ 56% dữ liệu của lớp quyết định.
+
+**Attribution — 1467/1467 ảnh pool truy được về clip** (`profile_k2_pool_source_clips.py`, dHash,
+0 ảnh không rõ):
+
+| clip | ảnh | box `soldier` | box `military_vehicle` |
 |---|---|---|---|
-| `k2-cyclops4` | 834 | **có** | số frame nguồn của pool chạy 1..809; chỉ clip này dài ≥ 809 |
-| `k2-cyclops5` | 467 | không | 467 < 809 |
-| `k2-soledar` | 449 | không | 449 < 809 |
-| `k2-tobrazky` | 650 | không | 650 < 809 |
+| cyclops4 | 519 | 1742 | 0 |
+| soledar | 332 | 1648 | 0 |
+| cyclops5 | 117 | 322 | 0 |
+| tobrazky | 499 | 124 | **631** |
+| **tổng** | **1467** | **3836** | **631** |
 
-Tên file pool là `NNNN_jpg.rf.<hash>.jpg` — đúng quy ước `NNNN.jpg` của các thư mục frame. Ba clip
-nhỏ đều ngắn hơn 809, và không cặp/ba clip nào có tổng bằng 809 (916 / 1099 / 1117) → pool chỉ
-thể đến từ `cyclops4`. **Đây là suy luận từ đánh số, chưa chứng minh bằng nhãn**: mọi clip đều
-720×1280 nên độ phân giải không phân biệt được, và md5 không khớp vì Roboflow biến đổi mọi ảnh.
-MD5 cũng đã thử: 0/2400 frame thô trùng pool — nhất quán với việc ảnh bị augmentation, không
-phủ nhận nguồn gốc.
+Attribution có sẵn + label có sẵn → **chia theo clip là phép chia miễn phí**: không bay lại,
+không annotate, không cần Roboflow. tobrazky là clip `military_vehicle` duy nhất.
 
-`prepare_k2_heldout.py` đã stage **150 frame** (50/clip, lấy cách đều mỗi ~9 frame để trải đều
-toàn clip thay vì một chuỗi gần-trùng-nhau; không dùng RNG nên chạy lại ra đúng một set):
+**Roboflow xác nhận không thiếu gì.** API cho `sowns-workspace/k2-combat-labeling-t42j6` v2 trả
+về: `"images": 1467`, `"unannotated": 0`, `"splits": {"train": 1467, "valid": 0, "test": 0}`,
+`"classes": {"military_vehicle": 631, "soldier": 3836}`, `"augmentation": {}`. Khớp tuyệt đối bản
+local → **không cần nạp lại**, và cũng chẳng có split valid/test nào để lấy.
 
-```bash
-.venv/bin/python prepare_k2_heldout.py --per-clip 50   # -> dataset/k2-heldout/images (29 MB)
-```
+> **Sửa một lỗi đếm.** Bản trước của §5 ghi pool có 3006 box — sai, vì `cat *.txt` gộp các file
+> không có trailing newline thành một dòng nên mất box. Đếm từng file: **4467 box** (3836 + 631),
+> khớp API Roboflow và khớp 100% với `heretic-6c/train` (0/1467 file lệch).
 
-Còn thiếu **nhãn** — đó là bước chỉ người làm được:
+**Năm fold đã dựng** bằng `prepare_heretic_6c_dataset.py --k2-val-clip` → `dataset/k2fold-*`:
 
-1. Upload 150 ảnh lên Roboflow (project `k2-combat-labeling-t42j6`, workspace `sowns-workspace`),
-   annotate 2 lớp `military_vehicle` + `soldier`.
-2. Map id về schema 6 lớp (`military_vehicle` 0 → 5, `soldier` 1 → 1) ghi vào
-   `dataset/k2-heldout/labels/<tên>.txt`, đúng tên `<clip>__<stem>.txt`. File rỗng = negative
-   sample, hợp lệ.
-3. Đo: `.venv/bin/python train_military_yolo.py --val-only --model weights/yolo26s-military-6c-1280.pt
-   --data dataset/k2-heldout/k2-heldout.yaml --imgsz 1280 --device 0`.
+| fold | val = clip | ảnh val | box soldier val | K2 train còn lại |
+|---|---|---|---|---|
+| cyclops4 | cyclops4 | 519 | 1742 | 948 |
+| cyclops5 | cyclops5 | 117 | 322 | 1350 |
+| soledar | soledar | 332 | 1648 | 1135 |
+| tobrazky | tobrazky | 499 | 124 (+631 mv) | 968 |
+| c5tb (gộp 2 clip) | cyclops5 + tobrazky | 616 | 446 (+631 mv) | 851 |
 
-Hai ràng buộc cần nhớ khi đọc kết quả:
+val mỗi fold **chỉ chứa K2** (đã kiểm: 0 ảnh không phải `k2_`), nên soldier AP đọc ra là thuần
+"unseen clip", không pha với mendeley/visdrone. Muốn đối chiếu in-domain thì val chính weight đó
+trên `heretic-6c/val`. Fold `cyclops5` vừa là phương án rẻ nhất vừa là một fold của phép chia
+4-fold — chạy 4-fold thì tự động có, không cần train thêm lần nữa.
 
-- **Chỉ 2 dòng `soldier` và `military_vehicle` có nghĩa.** yaml khai đủ 6 lớp vì ultralytics đối
-  chiếu id lớp của dataset với id của model, không remap — nên 4 lớp không annotate sẽ không có
-  ground truth và dòng `all` của bảng val không dùng được.
-- **Nếu sai tiền đề** (pool hóa ra chứa frame của 3 clip này) thì bộ này lại thành tập train. Cách
-  phát hiện rẻ nhất sau khi có nhãn: mAP held-out cao bất thường so với mọi tập ngoài domain →
-  nghi trùng. Muốn chắc hoàn toàn thì hỏi lại nguồn upload của project Roboflow.
+**Các fold so sánh được với nhau — đã kiểm bằng md5.** Gộp nhãn train không phải K2 của cả 5 fold
+ra cùng một giá trị `c84dec726e56156a37e6bc8874945999`. Nguyên nhân: `SOURCES` xử lý K2 **sau
+cùng**, nên rút ảnh K2 khỏi train không làm dịch luồng `rng` downsample của ba nguồn kia. Khác
+biệt duy nhất giữa các fold là phép chia K2.
+
+**Vẫn không claim được điều gì mới.** Đây là *khái quát hóa cross-clip* — cùng domain footage
+chiến thuật, khác địa điểm, khác clip. Không phải cross-domain. Số này sẽ **thấp hơn** in-domain
+và đó là bình thường, không phải hồi quy; giá trị của nó nằm ở chỗ nói được model còn nhận ra
+lính ở nơi nó chưa từng thấy.
+
+### 5.6 Fold chạy ở 640 nhưng production suy luận ở 1280 (08/12)
+
+**Production dùng imgsz nào.** `heretic_phase4_hud.py:275` gọi `model.track(...)` **không truyền
+`imgsz`**. Ultralytics 8.4.162 khôi phục imgsz lúc train từ checkpoint vào `overrides`
+(`engine/model.py:221`), rồi `predict()` xếp `args = {**self.overrides, **custom, **kwargs}`
+(`engine/model.py:531`) — `overrides` là lớp nền, `kwargs` ưu tiên cao nhất. Không có `imgsz` trong
+`kwargs` ⇒ weight đang ship chạy ở **1280**:
+
+| weight | `overrides.imgsz` |
+|---|---|
+| `yolo26s-military-6c-1280.pt` (default của `--model`) | **1280** |
+| `yolo26s-military-6c.pt` | 640 |
+
+Hệ quả: 5 fold train **và** val ở 640, nên số cross-clip của fold đo một cấu hình không được ship.
+Không phải lỗi — 640 rẻ hơn nhiều và vẫn trả lời được câu hỏi khái quát hóa — nhưng phải đọc đúng:
+**số 640 là sàn, không phải giá trị của production.**
+
+**Soldier nhỏ cỡ nào ở 640** (đo trên chính label các fold val, quy về pixel sau letterbox):
+
+| fold | box soldier | median chiều cao @640 | % < 20 px @640 |
+|---|---|---|---|
+| cyclops4 | 1742 | 21.0 px | **44.4%** |
+| soledar | 1648 | 20.5 px | **45.9%** |
+| tobrazky | 124 | 22.5 px | 41.9% |
+| c5tb | 446 | 34.8 px | 19.1% |
+| cyclops5 | 322 | 39.5 px | 10.2% |
+
+Ở 1280 các hộp này đôi lên (median ~42 px) nên phần "quá nhỏ" giảm mạnh. **Ba fold có nhiều soldier
+nhất lại là ba fold có vật thể nhỏ nhất.**
+
+**Điều đó làm bẩn một phân tích trong §5.5.** Thiết kế 5 fold dự định phân tách "domain shift" khỏi
+"thiếu data train" bằng cách so AP với phần K2 bị lấy khỏi train (3.2 / 8.4 / 11.6 / 43.0 / 45.4%).
+Nhưng kích thước vật thể **cũng** biến theo fold theo cùng chiều: cyclops4 = 21.0 px + lấy bỏ 45.4%,
+cyclops5 = 39.5 px + lấy bỏ 8.4%. Hai biến này **không trực giao**. Cặp duy nhất sạch để kết luận về
+data volume là **cyclops4 (21.0 px, 45.4%) ↔ tobrazky (22.5 px, 3.2%)**: vật gần bằng nhau nhưng
+lượng data bị lấy khác nhau 14 lần. Mọi so sánh kiểu cyclops4 vs cyclops5 đều phải trừ hao kích thước
+trước khi nói.
+
+**Đỉnh hội tụ — 50 epoch là đúng, không phải 100.** Cả hai run tham chiếu đều đạt đỉnh rồi giảm:
+
+| run | đỉnh | ep100 |
+|---|---|---|
+| 6c @640 | ep53 = 0.65595 | 0.63106 |
+| 6c @1280 | ep55 = 0.76297 | 0.75475 |
+
+**Chi phí — sửa lại lần hai.** Con số 7 min/epoch ban đầu đo lúc `vite build` (691% CPU) và ComfyUI
+tranh chấp, load average khi đó 40.78/56 core. Cả hai đã chết, load còn 6.55:
+
+| cấu hình | min/epoch | nguồn |
+|---|---|---|
+| 640, batch 64, **1 GPU** (fold đang chạy) | **2.27** | `results.csv` ep10→13 |
+| 640, batch 128, 2 GPU (run tham chiếu) | 1.41 | epoch cuối |
+| 1280, batch 32, 2 GPU (run tham chiếu) | 9–12 | delta dương |
+
+⇒ 50 epoch @640 trên 1 GPU ≈ **2 h/fold**, 5 fold ≈ **10–11 h** — không phải 28–30 h đã báo.
+Hệ số 1 GPU/2 GPU = 2.27/1.41 ≈ 1.6 (hai cấu hình này cùng 64 ảnh/GPU/step nên đây là hệ số số
+GPU thuần). Suy ra 1280 trên 1 GPU ≈ **14.5–19 min/epoch → 12–16 h**. Cần hiệu chỉnh sau 3 epoch
+đầu: run 1280 tham chiếu bị resume nhiều lần nên cột `time` không đơn điệu (ep50 = 3846 s sau
+ep40 = 24812 s) — chỉ trích được delta, không trích được tổng.
+
+**Cross-check bằng wall clock (ep45, 08/12).** Cột `time` của fold đang chạy: ep1 = 421.2 s (gồm
+quét dataset lần đầu), ep10→45 cho **134.3–140.4 s/epoch = 2.24–2.34 min/epoch**, khớp 2.27. Trung
+bình cả 45 epoch là 3.09 min/epoch — cao hơn vì ep1 gánh chi phí một lần, **không** dùng số này để
+ngoại suy. Wall clock 13:27:36 → 15:48 = 8437 s so với `time` ep45 = 8350 s: lệch 1%, nên cột
+`time` tin được ở fold này.
+
+**So sánh phải là soldier-avec-soldier, không phải `all`-avec-`all`.** val của fold chỉ có ground
+truth `soldier` (thêm `military_vehicle` ở tobrazky/c5tb) nên dòng `all` của nó là mean **một lớp**;
+trong khi `heretic-6c/val` đủ 6 lớp nên `all` là macro-mean **sáu lớp** (0.649 @640, 0.758 @1280 ở
+§6.1/Tách biến). Neo đúng để đối chiếu là dòng `soldier` in-domain: **mAP50 0.883 @1280** (§6.1,
+251 instance mendeley); @640 chưa có số riêng — val in-domain đã xếp vào queue sẽ cho.
+
+**Đã bật cả 5 fold @1280 (08/12).** User: *"cậu chạy 1 fold 1280 nhé, nếu đủ khả năng thì sẽ chạy
+hết cả 5 fold ở 1280 luôn cho chắc"*. Đã tính khả năng: **đủ**, nhưng giá phải nói rõ trước khi chạy.
+
+Queue 1280 nối tiếp sau queue 640 — chờ queue 640 thoát rồi mới chạy, vì GPU 0 chỉ nhận một job tại
+một thời điểm. Thứ tự `cyclops4 → soledar → tobrazky → cyclops5 → c5tb`: **cyclops4 trước** vì nhiều
+box nhất (1742 → AP ổn định) và vật nhỏ nhất (44.4% < 20 px) ⇒ tín hiệu về độ phân giải mạnh nhất,
+ra sớm nhất.
+
+| cấu hình | min/epoch (1 GPU) | 50 ep/fold | 5 fold |
+|---|---|---|---|
+| 640, batch 64 | 2.24–2.34 | ~2.7 h | ~13.5 h |
+| 1280, batch 16 | 14.5–19.3 | 12–16 h | **60–80 h** |
+
+Cộng hai queue ≈ **71–91 h ≈ 3–4 ngày** GPU 0 liên tục. Còn dư so với hạn 21/01/2027, và GPU này
+đang không có việc gì khác. Nếu bị gián đoạn thì resume được bằng `--resume` + `last.pt`.
+
+`--name k2fold-<fold>-1280` để không ghi đè weight 640. `--batch 16` = đúng tải mỗi GPU của run 1280
+tham chiếu (batch 32 trên 2 GPU) nên VRAM đã được chứng minh trên đúng loại card 32 GB; ultralytics
+tích lũy gradient tới `nbs=64` nên batch không làm dịch lịch LR — khớp với phép so lịch LR (batch 64
+và 128 cho lịch giống nhau đến 3 chữ số: 0.00997/0.00995 ở ep1, 0.02879/0.02936 ở ep3). Mỗi fold
+train xong sẽ val in-domain @1280 ngay trước khi sang fold kế, để số in-domain và cross-clip đến
+cùng một lúc chứ không dồn hết về cuối.
+
+**PID đang chạy (08/12):** cyclops4 @640 = `8917`; queue 640 = `10621`; queue 1280 = `35290`.
+Log: `train-k2fold-<fold>-261208.log`, `train-k2fold-<fold>-1280-261208.log`,
+`val-indomain-k2fold-<fold>[-1280]-261208.log`, `k2fold-queue.log`, `k2fold-queue-1280.log`.
+
+**Dừng sớm:** `kill 35290` sau khi cyclops4 @1280 xong sẽ hủy 4 fold còn lại mà không ảnh hưởng fold
+đang chạy; `kill 10621` hủy phần còn lại của queue 640. Chỉ nên dùng nếu số của cyclops4 @1280 cho
+thấy độ phân giải không phải nguyên nhân (dòng 1 của bảng tiêu chí dưới) — khi đó 4 fold còn lại
+không mua thêm gì.
+
+**Val in-domain không có sức mạnh thống kê để trả lời câu hỏi độ phân giải (đo 08/12).** Val
+in-domain cho soldier mAP50 = **0.885 @640** (P 0.760 / R 0.884 / mAP50-95 0.557) so với **0.883
+@1280** — gần như phẳng, dễ đọc thành "độ phân giải không ảnh hưởng tới soldier". Nhưng đo chiều cao
+hộp cho thấy phép thử này **mất sức mạnh**:
+
+| tập val | median chiều cao hộp @640 | % dưới 20 px | box soldier | box/ảnh |
+|---|---|---|---|---|
+| in-domain `heretic-6c/val` | **81.8 px** | **0.0%** | 251 | 1.27 |
+| cyclops4 (cross-clip) | 21.0 px | 44.4% | 1742 | 3.36 |
+
+(p5/p25/p75 in-domain = 39.0 / 65.7 / 97.4 px; chỉ 0.8% dưới 32 px. Nguồn: 190 ảnh 1280×720,
+41 ảnh 640×640, 20 ảnh 800×540.)
+
+Hộp in-domain **lớn gấp ~4 lần** và gần như không có hộp nhỏ. Vật đã 82 px thì 640 đã đủ nét, nên
+kết quả phẳng là **ắt chắn theo thiết kế tập val**, không phải bằng chứng về độ phân giải. Cyclops4
+mới đúng là vùng mà 1280 phải khác nhau.
+
+⇒ Hai hệ quả:
+
+1. **Câu hỏi độ phân giải chỉ trả lời được từ cột cross-clip.** Khoảng cách 0.885 − 0.7897 = 0.095
+   **không đọc được như domain gap** — hai cột lệch nhau cùng lúc ba biến: kích thước vật (82 vs
+   21 px), mật độ (3.36 vs 1.27 box/ảnh), lượng instance (1742 vs 251). Phép so sạch duy nhất là
+   **trong cùng một cột**: 640 vs 1280 trên chính tập val đó.
+2. Cột in-domain @640 và @1280 vẫn có ích, nhưng chỉ cho **mAP50-95** (0.557 → 0.604): độ phân giải
+   cao cải thiện **định vị hộp**, không cải thiện **tỷ lệ phát hiện**. mAP50 là ngưỡng IoU 0.5, đã
+   dễ đạt từ trước.
+
+Điều này củng cố thứ tự đã chọn (cyclops4 @1280 trước — nhiều box nhất + vật nhỏ nhất ⇒ sức mạnh
+thử nghiệm lớn nhất) và làm rõ điều kiện `kill` 4 fold còn lại: nếu cyclops4 @1280 **cũng** phẳng
+thì độ phân giải không phải nguyên nhân, và 4 fold sau không mua thêm gì về câu hỏi này.
+
+**Tiêu chí quyết định:**
+
+| kết quả fold 1280 | kết luận | việc cần làm |
+|---|---|---|
+| cross-clip ≈ fold 640 | độ phân giải **không** phải nguyên nhân | báo cáo limitation; production vẫn dùng 1280 được |
+| cross-clip nhảy lên gần in-domain | gap chủ yếu là **độ phân giải** | production đã đúng; số 640 chỉ là cấu hình yếu hơn |
+| in-domain 1280 cũng thấp | recipe/pipeline hỏng | **không** báo cáo cross-clip; sửa trước |
 
 ---
 
@@ -371,11 +577,13 @@ làm hiệu số.
 3. **Soldier là lớp quyết định** và cả 3 thế hệ đều xác nhận cùng một thứ tự: 26n 0.838 → 26s-base
    0.876 → 26s-rebal 0.895 → 6c-1280 0.883 (recall 0.908, tốt nhất mọi thời điểm). Đây là chuỗi
    số đáng đưa vào báo cáo vì nó trả lời trực tiếp risk person↔soldier.
-4. **Số K2 (§5) đã loại hẳn khỏi bằng chứng.** Leakage xác nhận bằng số: 147/197 frame K2 (74.6%)
-   nằm trong `heretic-8c/train`, và **740/740 (100%)** nằm trong `heretic-6c/train` → 0.9725 là
-   điểm trên tập train, không phải generalization. Cái duy nhất còn dùng được của 2 run này là
-   chuỗi 0.6315 → 0.6224 → 0.6077 trên **cùng** tập val 8c: fine-tune K2 **không** giúp gì
-   in-domain, và không epoch nào vượt được base.
+4. **Số K2 (§5) đã loại hẳn khỏi bằng chứng** — và ngày 07/12 đã đo lại cơ chế cho sạch:
+   `domainval-k2` tách tên **sạch** khỏi `heretic-8c/train` (0/220 trùng tên) nhưng **70/220 (32%)
+   của nó trùng pixel** với ảnh trong train (121/220 ≤ 6 bit) vì split 85/15 chia theo *file* chứ
+   không theo *clip* → 0.9725 vô hiệu. Với weight production còn nặng hơn: `heretic-6c/train` chứa
+   **1467/1467 (100%)** pool. Cái duy nhất còn dùng được của 2 run này là chuỗi
+   0.6315 → 0.6224 → 0.6077 trên **cùng** tập val 8c: fine-tune K2 **không** giúp gì in-domain, và
+   không epoch nào vượt được base.
 5. Weight 8c giữ làm archive. **Cả 5 file `weights/*8c*.pt` đều đã bị git track sẵn**
    (`git ls-files 'weights/*.pt'`: `yolo26n-military-8c`, `yolo26s-military-8c-base`,
    `yolo26s-military-8c`, `-k2`, `-k2-cp` — tổng 83 MB / 86,728,921 byte). Run dir
@@ -396,24 +604,40 @@ làm hiệu số.
 
 | # | Câu hỏi | Kết quả |
 |---|---|---|
-| 1 | Leakage K2? | **Có, xác nhận bằng số.** 259 ảnh train (0.93%) là frame K2; 147/197 tên nguồn (74.6%) trùng; 0 trùng val/test. Số 0.9725 vô hiệu → §5.2 |
+| 1 | Leakage K2? | **Có — nhưng cơ chế khác bản trước.** Không phải trùng tên (`domainval-k2` vs `heretic-8c/train` = **0/220**) mà là **trùng gần**: 70/220 (32%) ≤ 2 bit dHash, vì split 85/15 chia theo file. `heretic-6c/train` chứa **1467/1467 (100%)** pool → 0.9725 vô hiệu → §5.2 |
 | 2 | Fine-tune K2 bắt đầu từ mAP bao nhiêu? | Weight gốc **không recover được** (args + checkpoint bị resume ghi đè). Nhưng curve đủ 100 epoch còn trong `results.csv`: 0.610 (ep1) → 0.501 (ep3) → 0.625 (ep39) → 0.608 (ep100); `k2-retrain.log:21` = resume từ epoch 40 → §5.1 |
 | 3 | Đổi tên run dir? | **Đã đổi** `weights/yolo26s-military-8c` → `weights/yolo26s-military-8c-rebal`. Grep toàn repo: chỉ report này tham chiếu đường dẫn đó |
 | 4 | Số instance tập val 6c? | **3041 ảnh / 36397 instance**, kèm bảng per-class đầy đủ → §6.1. Đồng thời chứng minh tập val 6c ≠ tập val 8c bỏ 2 lớp → §6.3 |
 | 5 | Nguyên nhân `car` lệch W9 → lần đo 07/12? | **Không phải nhiễu, không phải weight khác, không phải tập val khác.** Val tất định 3/3; md5 khớp; in-training vs standalone chỉ ≤0.009/lớp (đo trên 8c). `car 0.843` của W9 không có nguồn nào còn sót → §6.1.1 |
-| 6 | Tạo tập K2 held-out mới? | **Đã stage 150 frame** từ 3 clip chưa từng upload (`prepare_k2_heldout.py`). Kèm phát hiện nặng hơn: `heretic-6c/train` chứa **740/740** frame K2 → weight production không có frame K2 nào sạch → §5.2, §5.4 |
+| 6 | Tạo tập K2 held-out mới? | **Footage sạch thì không, nhưng phép đo thì khôi phục được.** Đã stage 150 frame, rồi chính phép thử bác bỏ: **89–90/150 (59–60%) trùng pixel** với tập train, và cả 3 clip "held-out" đều đã upload (0/1467 ảnh pool không truy được nguồn) → §5.4. **08/12:** thay vì đi tìm footage sạch, chia chính 1467 ảnh pool **theo clip** — 5 fold đã dựng, không annotate, không tải lại Roboflow → §5.5 |
+| 7 | Có phải nạp lại data K2 từ Roboflow? | **Không.** API v2 trả `"images": 1467`, `"unannotated": 0`, `"splits": {train 1467, valid 0, test 0}`, `"classes": {military_vehicle 631, soldier 3836}` — khớp tuyệt đối bản local, và không tồn tại split valid/test nào để lấy → §5.5 |
 
 ## Câu hỏi còn mở
 
-1. **Nhãn cho 150 frame K2 held-out.** Frame đã sẵn trong `dataset/k2-heldout/images`, nhưng
-   không có cách nào tự tạo nhãn trung thực — chính leakage ở §5.2 là lý do phải làm việc này.
-   Cần người upload lên Roboflow + annotate 2 lớp (`military_vehicle`, `soldier`), rồi map id về
-   schema 6 lớp. Chi phí: ~150 ảnh. Nếu không làm được thì báo cáo **phải bỏ hẳn claim về
-   generalization sang domain K2** cho weight 6c-1280.
-2. **Tiền đề "3 clip chưa từng upload" chưa được chứng minh.** Căn cứ là suy luận từ đánh số frame
-   (pool chạy 1..809; chỉ `cyclops4` dài ≥ 809). Muốn chắc: hỏi lại nguồn upload của project
-   Roboflow `k2-combat-labeling-t42j6`, hoặc đối chiếu sau khi có nhãn. Nếu sai, bộ 150 ảnh này
-   lại là tập train và chỉ công sức annotate bị mất.
-3. **`--per-clip` bao nhiêu là đủ?** Mặc định 50/clip = 150 ảnh. Pool K2 gốc có ~2 box/frame; nếu
-   muốn khoảng tin cậy hẹp cho 2 lớp thì cần nhiều hơn. Đây là đánh đổi công annotate với độ
-   chắc của số liệu — cần user chốt trước khi annotate.
+1. ~~Báo cáo bỏ claim K2 hay giữ chỗ chờ footage mới?~~ **Đã giải quyết 08/12 — không cần bỏ.**
+   User không muốn bỏ K2, và phép đo khôi phục được bằng split theo clip (§5.5) mà **không cần**
+   footage mới. Chỉ claim **cross-domain** (footage từ nguồn/địa hình khác) mới phải bỏ, vì cả 4
+   clip K2 cùng một kiểu ảnh chiến thuật. Còn thiếu duy nhất: số liệu 5 fold.
+2. ~~Ngân sách train cho 5 fold?~~ **Đã chốt 08/12.** 50 epoch, imgsz 640, **chỉ GPU 0** (user:
+   "hiện tại chúng ta chỉ được dùng đúng GPU 0"). Cả 5 fold giữ nguyên, không cắt `c5tb`. Chi phí
+   thực đo được **2.27 min/epoch → ~2 h/fold → ~10–11 h** cho 5 fold, rẻ hơn ước tính trước đây
+   3 lần vì con số cũ đo lúc máy còn bị `vite build` + ComfyUI tranh chấp → §5.6.
+3. ~~`dataset/k2-heldout/` xử lý thế nào?~~ **Đã xoá 08/12** (151 file, 29 MB, 0 symlink nên không
+   kéo theo dữ liệu ngoài). Docstring `prepare_k2_heldout.py` đã sửa thành `DO NOT USE` nên cái bẫy
+   đã đóng, script vẫn chạy được nếu cần stage lại. Ba script đo leakage **giữ** — chính chúng chỉ ra
+   0.9725 vô hiệu, và file attribution do profiler ghi ra là thứ biến 5 fold thành miễn phí.
+4. **`merge_k2_combat_into_heretic8c.py` chia 85/15 theo file** là lỗi latent, nhưng 8c đã archive
+   và 6c đã train xong → sửa chỉ có giá trị nếu rebuild dataset. Có đáng sửa không?
+5. ~~Có đáng chạy 1 fold ở 1280 không?~~ **Đã chốt 08/12 — chạy cả 5 fold @1280.** User: *"cậu chạy
+   1 fold 1280 nhé, nếu đủ khả năng thì sẽ chạy hết cả 5 fold ở 1280 luôn cho chắc"*. Đã tính khả
+   năng: **đủ**. Giá: 1280 ≈ 14.5–19.3 min/epoch trên 1 GPU → 12–16 h/fold → **60–80 h cho 5 fold**;
+   cộng ~11 h còn lại của queue 640 ⇒ **71–91 h ≈ 3–4 ngày** GPU 0 liên tục — vẫn dư trước hạn
+   21/01/2027 và GPU này đang không có việc khác. `--batch 16` là đúng tải mỗi GPU đã được chứng minh
+   của run 1280 tham chiếu. Queue đã bật (PID 35290), cyclops4 chạy trước để có tín hiệu sớm nhất;
+   `kill 35290` sau fold đó sẽ hủy 4 fold còn lại nếu số liệu cho thấy độ phân giải không phải
+   nguyên nhân → §5.6.
+6. ~~Fold 640 có phải là phép đo đúng để báo cáo không?~~ **Không — và đã chạy cả 5 fold @1280 nên
+   câu này hết hiệu lực.** production suy luận ở 1280 (HUD không truyền `imgsz` vào `model.track()`,
+   ultralytics lấy `overrides.imgsz` từ chính weight), nên **1280 mới là số khớp cấu hình ship**; dãy
+   640 còn lại giữ vai trò cận dưới và để đối chiếu trên cùng một phân hoạch data. Vẫn phải **chú
+   thích** trong báo cáo rằng đây là hai cấu hình khác nhau, không phải hai lần đo cùng một phép đo.

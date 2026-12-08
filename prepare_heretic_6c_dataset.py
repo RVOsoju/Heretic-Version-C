@@ -15,13 +15,19 @@ Images are symlinked (no disk duplication); labels are rewritten with mapped
 class IDs. Excluded classes drop their label lines; an image left with no box
 becomes an empty label file = negative sample (supplies "nothing to alert on").
 Re-run safe: output dir is rebuilt from scratch.
+
+--k2-val-clip builds a clip-disjoint diagnostic: the named K2 clips leave train and
+become the entire val split, other sources contributing train only. A per-file split
+cannot do this -- adjacent frames of one clip are near-identical and would straddle
+the boundary. Needs dataset/k2-clip-attribution.tsv from profile_k2_pool_source_clips.py.
+K2 is the last source, so moving its images leaves the other sources bit-identical.
 """
+import argparse
 import random
 import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-OUT = ROOT / "dataset" / "heretic-6c"
 
 # Target 6-class schema (re-scoped from 8c on 2026-12-01: dropped bus + boat).
 # military_vehicle re-indexed 7 -> 5. person is a civilian and stays (NOT a threat).
@@ -104,51 +110,90 @@ def remap_label(text: str, cmap: dict, rng: random.Random, downsample: dict) -> 
     return "\n".join(kept)
 
 
-def build() -> None:
-    if OUT.exists():
-        shutil.rmtree(OUT)
+def load_k2_clips() -> dict:
+    """Pool image filename -> source clip. Written by profile_k2_pool_source_clips.py."""
+    path = ROOT / "dataset" / "k2-clip-attribution.tsv"
+    if not path.exists():
+        raise SystemExit(f"missing {path} - run profile_k2_pool_source_clips.py first")
+    out = {}
+    for line in path.read_text().splitlines():
+        if line.strip():
+            name, clip = line.split("\t")
+            out[name] = clip
+    return out
+
+
+def build(out_dir: Path, k2_val_clips=frozenset()) -> None:
+    """Assemble dataset. k2_val_clips non-empty => those K2 clips are the whole val split."""
+    # Validate before rmtree: a typo would otherwise delete an existing dataset first.
+    clips = load_k2_clips() if k2_val_clips else {}
+    unknown = sorted(k2_val_clips - set(clips.values()))
+    if unknown:
+        raise SystemExit(f"unknown K2 clip {unknown}; have {sorted(set(clips.values()))}")
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
     per_split, per_class = {}, {i: 0 for i in range(len(CLASSES))}
     rng = random.Random(0)  # reproducible downsampling
     for tag, src in SOURCES.items():
         for split, src_split in src["splits"].items():
+            if k2_val_clips and tag != "k2" and split != "train":
+                continue
             img_dir = src["base"] / src_split / "images"
             lbl_dir = src["base"] / src_split / "labels"
-            out_img, out_lbl = OUT / split / "images", OUT / split / "labels"
-            out_img.mkdir(parents=True, exist_ok=True)
-            out_lbl.mkdir(parents=True, exist_ok=True)
-            n_img = 0
+            made, counts = set(), {}
             for img_file in sorted(img_dir.iterdir()):
                 if img_file.suffix.lower() not in IMAGE_EXTS:
                     continue
                 lbl_file = lbl_dir / (img_file.stem + ".txt")
                 if not lbl_file.exists():
                     continue
-                name = f"{tag}__{img_file.name}"
-                (out_img / name).symlink_to(img_file.resolve())
+                dst = out_dir / split
+                if tag == "k2" and clips.get(img_file.name) in k2_val_clips:
+                    dst = out_dir / "val"
+                if dst not in made:
+                    (dst / "images").mkdir(parents=True, exist_ok=True)
+                    (dst / "labels").mkdir(parents=True, exist_ok=True)
+                    made.add(dst)
+                (dst / "images" / f"{tag}__{img_file.name}").symlink_to(img_file.resolve())
                 ds = DOWNSAMPLE if split == "train" else {}
                 label = remap_label(lbl_file.read_text(), src["map"], rng, ds)
-                (out_lbl / f"{tag}__{img_file.stem}.txt").write_text(
+                (dst / "labels" / f"{tag}__{img_file.stem}.txt").write_text(
                     label + "\n" if label else "")
                 for line in label.splitlines():
                     per_class[int(line.split()[0])] += 1
-                n_img += 1
-            per_split[split] = per_split.get(split, 0) + n_img
-            print(f"  {tag:9s} {split:5s}: {n_img} images")
+                counts[dst.name] = counts.get(dst.name, 0) + 1
+            for dst_name, n in sorted(counts.items()):
+                per_split[dst_name] = per_split.get(dst_name, 0) + n
+                print(f"  {tag:9s} {dst_name:5s}: {n} images")
     # path MUST be absolute: ultralytics resolves relative `path` against CWD,
     # not the yaml location, so a bare "." breaks training when run from repo root.
     yaml_text = (
-        f"path: {OUT.resolve().as_posix()}\n"
+        f"path: {out_dir.resolve().as_posix()}\n"
         "train: train/images\n"
         "val: val/images\n"
         "test: test/images\n"
         f"nc: {len(CLASSES)}\n"
         f"names: {CLASSES}\n"
     )
-    (OUT / "heretic-6c.yaml").write_text(yaml_text)
+    (out_dir / f"{out_dir.name}.yaml").write_text(yaml_text)
     print(f"\nTotal: {sum(per_split.values())} images | " +
           ", ".join(f"{CLASSES[i]}: {per_class[i]}" for i in range(len(CLASSES))))
-    print(f"Output: {OUT}")
+    print(f"Output: {out_dir}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--out", default="heretic-6c",
+                    help="ten thu muc con trong dataset/ (mac dinh: build production)")
+    ap.add_argument("--k2-val-clip", default="",
+                    help="clip K2 vao val thay vi train, cach nhau bang dau phay "
+                         "(cyclops4|cyclops5|soledar|tobrazky)")
+    args = ap.parse_args()
+    if args.k2_val_clip and args.out == "heretic-6c":
+        ap.error("--k2-val-clip is a diagnostic; it must not overwrite production heretic-6c")
+    clips = {c.strip() for c in args.k2_val_clip.split(",") if c.strip()}
+    build(ROOT / "dataset" / args.out, frozenset(clips))
 
 
 if __name__ == "__main__":
-    build()
+    main()
