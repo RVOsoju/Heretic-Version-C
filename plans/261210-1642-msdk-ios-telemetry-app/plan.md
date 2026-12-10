@@ -1,0 +1,68 @@
+---
+title: App iOS MSDK — node telemetry UAV chính (thay ESP32)
+status: in-progress
+priority: P1
+effort: medium
+branch: main
+tags: [msdk, ios, uav, telemetry, geo]
+created: 261210-1642
+---
+
+# App iOS MSDK — node telemetry UAV
+
+## Mục tiêu
+
+App Swift chạy trên **iPhone 7 Plus (iOS 15.8.8)** + **DJI Mini 2 (RC-N1)**, dùng **DJI MSDK V4
+iOS 4.16.2** đọc GPS / altitude / heading / gimbal pitch → đẩy UDP JSON vào
+`tactical_telemetry_feed.py` (port 8888) → pipeline `--geo` của HUD nhận **thật**, thay
+NOMINAL_ALT_M=30 / NOMINAL_PITCH_DEG=−30 / chord-GPS-2-điểm. **ESP32+NEO-6M giữ làm dự phòng**
+(không xóa code).
+
+## Quyết định đã chốt (user 12/10/2026, đã xác thực)
+
+- Nguồn vị trí chính = MSDK; ESP32 = dự phòng. Tốp tự viết Swift (Claude viết code trên server).
+- Build **không tốn phí**: GitHub Actions **repo PUBLIC mới riêng** cho app (macOS runner free)
+  → artifact IPA unsigned → ký **Sideloadly/3uTools + Apple ID free** từ laptop Windows
+  (chứng chỉ 7 ngày, ký lại ~5 phút/tuần). **KHÔNG** public repo chính `Heretic-Version-C`.
+  Không crack cert (Apple revict → crash giữa demo).
+- Tương thích đã verify từ podspec chính thức: `DJI-SDK-iOS 4.16.2` min iOS 9.0, arm64 device,
+  build cuối 25/10/2022; `DJIWidget 1.6.8` min iOS 9.0. iPhone 7 Plus (A10/arm64) + iOS 15.8.8 ✓.
+- **AI không chạy trên iPhone** (ultralytics 8.4.162 + CUDA laptop = AC7/AC8). App chỉ telemetry
+  (+ video relay là phase riêng sau).
+- Gimbal Mini 2: pitch + roll, không yaw (yaw = heading máy bay) — đủ cho `--geo`.
+
+## Trạng thái duyệt
+
+**User duyệt 12/10/2026 17:11** — nhưng GHÉP bắt đầu sau khi: (1) fold c5tb @1280 train xong
++ in-domain val xong (queue GPU 2, ETA ~20:00–20:45), (2) cập nhật §4.7 docx một lần duy nhất
+với bảng @1280 đầy đủ. Watcher B (b2dlvlsc9) sẽ báo hiệu. Sau đó bắt đầu từ phase-02 bước 1
+(research API V4 + scaffold, không chờ việc tay phase-01 của user).
+
+## Phạm vi
+
+**In:** app telemetry node MVP + CI build IPA + quy trình sideload + test end-to-end với HUD.
+**Out (plan riêng sau):** video relay H264→UDP thay AirPlay; UI phi công; kalman lọc telemetry.
+
+## Các phase
+
+| Phase | File | Nội dung | Status |
+|---|---|---|---|
+| 01 | [phase-01-repo-appkey.md](phase-01-repo-appkey.md) | Repo public mới + DJI Developer App Key + bundle ID (việc tay của user) | pending |
+| 02 | [phase-02-ios-app-mvp.md](phase-02-ios-app-mvp.md) | App Swift MVP: MSDK connect → đọc telemetry → UDP JSON (code viết được ngay trên Linux) | pending |
+| 03 | [phase-03-ci-sideload.md](phase-03-ci-sideload.md) | GitHub Actions workflow (xcodegen + pod install + xcodebuild, artifact IPA) + hướng dẫn Sideloadly | pending |
+| 04 | [phase-04-integration-test.md](phase-04-integration-test.md) | Test end-to-end: app → UDP → `--telemetry --geo` HUD; checklist mạng hiện trường | pending |
+
+## Rủi ro chính
+
+- Tên API MSDK V4 chính xác (videoFeeder/gimbal/attitude keys) chưa verify 100% → phase-02 có
+  bước research đối chiếu `SwiftSampleCode` (repo chính hãng) trước khi code.
+- Framework 2022 build bằng Xcode mới (CI) → có thể phải pinned `macos-13`/Xcode version; thử
+  lần đầu trên CI, sửa theo lỗi build.
+- Free Apple ID: cert 7 ngày → nhắc ký lại trước tuần demo (note trong phase-04).
+
+## Việc tay cần user
+
+1. Tạo GitHub repo **public** mới (vd `heretic-uav-msdk-ios`) + `gh auth login` trên server.
+2. Đăng ký DJI Developer account (free) → tạo **App Key** cho bundle ID đã chốt.
+3. Chuẩn bị Sideloadly/3uTools + Apple ID khi đến phase-03.
+4. WiFi hiện trường: iPhone phải cùng LAN/WiFi với laptop để gửi UDP (chi tiết phase-04).

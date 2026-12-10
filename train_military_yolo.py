@@ -1,16 +1,20 @@
-"""Fine-tune yolo26n to the 8-class heretic schema on the server, then validate.
+"""Fine-tune a YOLO base to the 6-class heretic schema on the server, then validate.
 
-Dataset = dataset/heretic-8c (built by prepare_heretic_8c_dataset.py). Trains
-overnight on the server with two GPUs, copies the best weight to
-weights/yolo26n-military-8c.pt, then prints overall + per-class mAP.
+Dataset = dataset/heretic-6c (built by prepare_heretic_6c_dataset.py): person,
+soldier, car, motorcycle, truck, military_vehicle. Trains on the server, copies
+the best weight to weights/<base>-military-6c.pt, then prints overall +
+per-class mAP.
 
-Class imbalance (car ~187k boxes vs soldier ~3.4k) is NOT pre-weighted: YOLO's
+The older 8-class set (dataset/heretic-8c) survives only as an academic
+comparison baseline. Pass --data dataset/heretic-8c/heretic-8c.yaml explicitly
+to train or validate against it; nothing defaults to it any more.
+
+Class imbalance (car far more boxes than soldier) is NOT pre-weighted: YOLO's
 per-box loss is robust to moderate imbalance, so we train as-is and read the
-per-class mAP below. If soldier mAP is the weak spot, iterate in W4 (raise
-epochs / oversample soldier) rather than pre-tuning blindly.
+per-class mAP below, raising epochs or oversampling soldier only if soldier
+actually lags behind the other classes.
 
 Usage (server):
-  python train_military_yolo.py --base yolo26n.pt --epochs 100 --device 0,3
   python train_military_yolo.py --base yolo26s.pt --epochs 100 --device 0,3
   python train_military_yolo.py --epochs 50 --batch 32
   python train_military_yolo.py --val-only          # validate an existing weight
@@ -22,13 +26,13 @@ from pathlib import Path
 from ultralytics import YOLO
 
 ROOT = Path(__file__).resolve().parent
-DATA_YAML = ROOT / "dataset" / "heretic-8c" / "heretic-8c.yaml"
+DATA_YAML = ROOT / "dataset" / "heretic-6c" / "heretic-6c.yaml"
 OUT_DIR = ROOT / "weights"
 
 
 def run_name_for(base: str) -> str:
-    # yolo26n.pt -> yolo26n-military-8c, yolo26s.pt -> yolo26s-military-8c
-    return f"{Path(base).stem}-military-8c"
+    # yolo26n.pt -> yolo26n-military-6c, yolo26s.pt -> yolo26s-military-6c
+    return f"{Path(base).stem}-military-6c"
 
 
 def train(args, base_path: Path, run_name: str, final_weight: Path) -> Path:
@@ -40,7 +44,7 @@ def train(args, base_path: Path, run_name: str, final_weight: Path) -> Path:
     else:
         model = YOLO(str(base_path))
         model.train(
-            data=str(args.data),  # --data picks the dataset (default 8c; 6c for the rescoped schema)
+            data=str(args.data),  # --data picks the dataset (default: heretic-6c)
             epochs=args.epochs,
             batch=args.batch,
             imgsz=args.imgsz,
@@ -88,20 +92,22 @@ def main() -> None:
     p.add_argument("--val-only", action="store_true")
     p.add_argument("--model", type=str, default=None,
                    help="weight to validate with --val-only (default: final weight)")
-    p.add_argument("--base", type=str, default="yolo26n.pt",
-                   help="pretrained base model (yolo26n.pt / yolo26s.pt); "
-                        "run name + final weight derive from its stem")
+    p.add_argument("--base", type=str, default="yolo26s.pt",
+                   help="pretrained base model; run name + final weight derive "
+                        "from its stem. Stay on yolo26s: the COCO-80 download "
+                        "default yolo26n.pt has no soldier/military_vehicle, the "
+                        "two classes the alert chain depends on")
     p.add_argument("--name", type=str, default=None,
                    help="override run name + final weight name "
                         "(default: derived from --base stem)")
     p.add_argument("--resume", action="store_true",
                    help="resume from <run>/weights/last.pt (continue from saved epoch after a crash/kill)")
     p.add_argument("--data", type=str, default=str(DATA_YAML),
-                   help="data yaml used by --val-only (default: heretic-8c.yaml)")
+                   help="data yaml used by --val-only (default: heretic-6c.yaml)")
     args = p.parse_args()
 
     if not DATA_YAML.exists():
-        raise SystemExit(f"Missing {DATA_YAML} — run prepare_heretic_8c_dataset.py first")
+        raise SystemExit(f"Missing {DATA_YAML} — run prepare_heretic_6c_dataset.py first")
 
     run_name = args.name if args.name else run_name_for(args.base)
     final_weight = OUT_DIR / f"{run_name}.pt"
