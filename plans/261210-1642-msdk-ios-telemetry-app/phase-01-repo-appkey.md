@@ -1,7 +1,7 @@
 ---
 phase: 1
 title: "Repo public + DJI App Key"
-status: pending
+status: completed
 priority: P1
 effort: "1h (việc tay user)"
 dependencies: []
@@ -53,16 +53,16 @@ Toàn bộ là việc tay của user — Claude không làm thay được (cần
 
 ## Todo List
 
-- [ ] User: tạo repo public mới
-- [ ] User: gh auth login / phương thức push
-- [ ] User: chốt bundle ID + tạo DJI App Key
-- [ ] Claude: gitignore nested repo + git init app
+- [x] User: tạo repo public mới (14/12: `RVOsoju/heretic-uav-msdk-ios`, empty, không README)
+- [x] User: gh auth login / phương thức push (14/12: gh 2.4.0 web device flow ✓ RVOsoju + `gh auth setup-git`; scope `workflow` ✓ sau refresh)
+- [x] User: chốt bundle ID + tạo DJI App Key (14/12: App Key ✓ từ developer.dji.com → GitHub Secret `DJI_APP_KEY` ✓ repo heretic-uav-msdk-ios; key không nằm trong file nào ✓; bundle `com.rvosju.hereticuav` user xác nhận khớp DJI Developer = project.yml ✓)
+- [x] Claude: gitignore nested repo + git init app (gitignore: commit dc1fa56b; init + commit 7533400 + remote origin ✓; push origin/main ✓ 14/12)
 
 ## Success Criteria
 
-- [ ] Repo public tồn tại, remote push được từ server
-- [ ] Bundle ID + App Key thống nhất, App Key chưa xuất hiện trong code
-- [ ] `git status` repo chính sạch (msdk-ios-app/ ignored)
+- [x] Repo public tồn tại, remote push được từ server (14/12: push 7533400 → origin/main ✓)
+- [x] Bundle ID + App Key thống nhất, App Key chưa xuất hiện trong code (14/12: bundle `com.rvosju.hereticuav` = DJI Developer = project.yml = Sideloadly; grep key trong repo → 0 hit, key chỉ sống trong secret + Info.plist sinh lúc CI)
+- [x] `git status` repo chính sạch (msdk-ios-app/ ignored) (14/12: `git check-ignore msdk-ios-app` ✓ không hiện trong status; M/?? còn lại = thay đổi W8 chờ user commit)
 
 ## Risk Assessment
 

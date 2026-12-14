@@ -47,17 +47,20 @@ với bảng @1280 đầy đủ. Watcher B (b2dlvlsc9) sẽ báo hiệu. Sau đ�
 
 | Phase | File | Nội dung | Status |
 |---|---|---|---|
-| 01 | [phase-01-repo-appkey.md](phase-01-repo-appkey.md) | Repo public mới + DJI Developer App Key + bundle ID (việc tay của user) | pending |
-| 02 | [phase-02-ios-app-mvp.md](phase-02-ios-app-mvp.md) | App Swift MVP: MSDK connect → đọc telemetry → UDP JSON (code viết được ngay trên Linux) | pending |
-| 03 | [phase-03-ci-sideload.md](phase-03-ci-sideload.md) | GitHub Actions workflow (xcodegen + pod install + xcodebuild, artifact IPA) + hướng dẫn Sideloadly | pending |
+| 01 | [phase-01-repo-appkey.md](phase-01-repo-appkey.md) | Repo public mới + DJI Developer App Key + bundle ID (việc tay của user) | **completed** (14/12) |
+| 02 | [phase-02-ios-app-mvp.md](phase-02-ios-app-mvp.md) | App Swift MVP: MSDK connect → đọc telemetry → UDP JSON (code viết được ngay trên Linux) | in-progress (code + CI xanh ✓ 14/12; còn: chạy iPhone thật + tcpdump + HUD) |
+| 03 | [phase-03-ci-sideload.md](phase-03-ci-sideload.md) | GitHub Actions workflow (xcodegen + pod install + xcodebuild, artifact IPA) + hướng dẫn Sideloadly | in-progress (CI green run 49206806331, artifact 56.1MB ✓ 14/12; còn: sideload lần đầu) |
 | 04 | [phase-04-integration-test.md](phase-04-integration-test.md) | Test end-to-end: app → UDP → `--telemetry --geo` HUD; checklist mạng hiện trường | pending |
 
 ## Rủi ro chính
 
 - Tên API MSDK V4 chính xác (videoFeeder/gimbal/attitude keys) chưa verify 100% → phase-02 có
   bước research đối chiếu `SwiftSampleCode` (repo chính hãng) trước khi code.
-- Framework 2022 build bằng Xcode mới (CI) → có thể phải pinned `macos-13`/Xcode version; thử
-  lần đầu trên CI, sửa theo lỗi build.
+- Framework 2022 build bằng Xcode mới (CI) → có thể phải pinned Xcode version; thử lần đầu trên
+  CI, sửa theo lỗi build. (14/12: `macos-13`/`macos-14` đã retirement — runner chốt `macos-15`;
+  Xcode 16/26 đòi deployment target ≥ iOS 15 → app/Podfile nâng 13.0 → 15.0, iPhone 7 Plus
+  iOS 15.8.8 vẫn cài được. Nếu framework lỗi link: pin `Xcode_16.4` bằng `xcode-select`, không
+  đổi runner label.)
 - Free Apple ID: cert 7 ngày → nhắc ký lại trước tuần demo (note trong phase-04).
 
 ## Việc tay cần user

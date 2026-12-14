@@ -32,6 +32,9 @@ DARK = (25, 20, 20)
 # "con nhin thay" voi "vo hinh roi". Dim ~nua cuong do, khong trung voi mau ring.
 RED_DIM = (0, 0, 120)
 BLUE_DIM = (120, 85, 0)
+# Badge che do link goc trai tren (degradation): FULL = video song; POS-ONLY = mat
+# video con telemetry; LOCAL = mat het link. Mau trung voi ng nghia canh bao hien tai.
+MODE_COLORS = {"FULL": (0, 200, 0), "POS-ONLY": (0, 200, 255), "LOCAL": (0, 0, 230)}
 
 MINIMAP_SIZE = 200
 WARN_RANGE_M = 100.0     # khoang cach toc do cua minimap: 100m = ra canh map
@@ -162,7 +165,8 @@ def draw_alert_bar(frame, text, blink_on):
 
 
 def render_hud(frame, tactical_data, alert_text, now, gps_units=(),
-               flash=False, heading_deg=None, blips=None, dangerous_targets=None):
+               flash=False, heading_deg=None, blips=None, dangerous_targets=None,
+               mode_text=None):
     """Gop toan bo HUD len khung hinh. tactical_data: list {target, distance_m,
     bearing}. alert_text: cau SLM hoac None. now: thoi diem (s) cho nhap chop.
     gps_units: don doi theo GPS thuc.
@@ -171,7 +175,9 @@ def render_hud(frame, tactical_data, alert_text, now, gps_units=(),
     theo huong + mũi tên N; None = North-up. blips: list (dx, dy, side, state) lay
     tu BlipStore.items(); None = duong goi cu, tu suy ra khong EMA khong afterglow.
     dangerous_targets: tap class de doi, cung nguon voi vong loc radar + gater. Truyen
-    vao de khong viet "DICH" cho class khong alert; khong tu import (keo `requests`)."""
+    vao de khong viet "DICH" cho class khong alert; khong tu import (keo `requests`).
+    mode_text: nhan che do link "FULL"/"POS-ONLY"/"LOCAL" ve goc trai tren; None =
+    khong ve badge (duong goi cu / sim giu nguyen ket qua xuat hien nay)."""
     h, w = frame.shape[:2]
 
     draw_soldier_marker(frame, w // 2, h // 2)
@@ -191,6 +197,10 @@ def render_hud(frame, tactical_data, alert_text, now, gps_units=(),
     if blips is None:
         blips = blips_from_legacy(tactical_data, gps_units)
     draw_minimap(frame, blips, heading_deg=heading_deg)
+
+    if mode_text is not None:  # badge che do link — goc trai tren (minimap nam goc phai)
+        _text(frame, f"[{mode_text}]", (12, 26),
+              MODE_COLORS.get(mode_text, (180, 180, 180)), 0.6, 2)
 
     blink_on = int(now * 2) % 2 == 0  # nhap 2Hz: 0.25s bat - 0.25s tat
     draw_alert_bar(frame, alert_text, blink_on)

@@ -146,7 +146,7 @@ Chế độ (heretic_phase4_hud.py):
 - [ ] Geolocation: `--sim` UAV bay vòng (ground truth) → khoảng cách target→lính sai
       <15%, hướng đúng — **AC6** (nuôi gater `distance_m`, interface không đổi)
 - [ ] Bay thật (nếu bay được): cone lệch hướng bay thực <45° — **AC6** (real)
-- [ ] `python test_degradation_modes.py` PASS: FULL→POS-ONLY→LOCAL, mỗi chuyển ≤5s, không crash — **AC5/AC8**
+- [x] `python test_degradation_modes.py` PASS: FULL→POS-ONLY→LOCAL, mỗi chuyển ≤5s, không crash — **AC5/AC8** (14/12: PASS 10/10 check, LOCAL sau 4.9s ≤ TTL 5s, không crash; `--sim` không đổi)
 - [ ] Chạy tích hợp 10 phút: ≥15fps, không crash, badge chế độ hiện — **AC8**
 - [ ] `git diff tactical_telemetry_feed.py` **additive-only** (~8 dòng: optional field `alt/hdg/pitch` + `extra()`; `fresh()`/`relative_positions()`/TTL không đổi ký nghĩa) — ràng buộc interface (nới 04/12: roadmap W7 yêu cầu `alt` vào payload)
 

@@ -1,7 +1,7 @@
 ---
 phase: 3
 title: "CI GitHub Actions + quy trình sideload miễn phí"
-status: pending
+status: in-progress
 priority: P1
 effort: "0.5-1 ngày"
 dependencies: [1, 2]
@@ -31,9 +31,11 @@ laptop Windows → ký + cài bằng **Sideloadly/3uTools + Apple ID free** qua 
   vào `Info.plist` trước khi build. File `Info.plist` thật bị gitignore.
 - Zip `DJI-SDK-iOS` (~hàng trăm MB, tải từ CDN DJI) → cache để build sau nhanh
   (`actions/cache` cho `~/Library/Caches/CocoaPods` + pod repo).
-- Framework build 2022 có thể đòi Xcode cũ hơn bản mới nhất trên runner → nếu build lỗi, thử
-  pinned `macos-13` (Intel/Xcode 14-15) hoặc `macos-14`/`macos-15` lần lượt; ghi lại bản xanh
-  vào workflow. (Rủi ro đã biết, mitigation = thử lần lượt, không đoán.)
+- Framework build 2022 có thể đòi Xcode cũ hơn bản mới nhất trên runner → nếu build lỗi, pin
+  Xcode cũ hơn trên runner hiện tại (`sudo xcode-select -s /Applications/Xcode_16.4.app`), ghi
+  lại bản xanh vào workflow. (14/12: đổi runner label không còn khả thi — `macos-13`/`macos-14`
+  đã retirement, `macos-14` chết ngay ở dispatch với annotation "configuration not supported";
+  mọi image còn hỗ trợ đều Xcode ≥16 → floor iOS 15.)
 - Sideloadly: free, chạy Windows, cần Apple ID (user tự nhập vào tool, không đi qua code/CI);
   chứng chỉ free **7 ngày** → mỗi tuần mở app 1 lần khi iPhone cùng Wi-Fi với AltServer, hoặc
   sideload lại (~5 phút). Nhắc lại ký trước tuần demo (phase-04).
@@ -68,17 +70,17 @@ laptop Windows → ký + cài bằng **Sideloadly/3uTools + Apple ID free** qua 
 
 ## Todo List
 
-- [ ] build-ios-ipa.yml (xcodegen + pod cache + unsigned build + artifact)
-- [ ] Build CI xanh lần đầu (ghi lại image/Xcode chạy được)
-- [ ] Secret DJI_APP_KEY vào repo GitHub (user thao tác web)
+- [x] build-ios-ipa.yml (xcodegen + pod cache + unsigned build + artifact) (14/12: committed + chạy green; actions checkout@v7/cache@v6/upload-artifact@v7)
+- [x] Build CI xanh lần đầu (ghi lại image/Xcode chạy được) (14/12: **`macos-15` + Xcode 16.4 (iPhoneOS 18.5 SDK)** — green run 49206806331, 14m12s; DJI SDK 2022-era không kén Xcode, KHÔNG cần pin Xcode cũ; fallback nếu sau này vỡ link: `xcode-select -s Xcode_16.4`)
+- [x] Secret DJI_APP_KEY vào repo GitHub (user thao tác web) (14/12: Claude set qua `gh secret set`; user chỉ tạo App Key trên developer.dji.com)
 - [ ] User: cài Apple Devices + Sideloadly trên Windows, sideload lần đầu
-- [ ] README: hướng dẫn ký lại 7 ngày
+- [x] README: hướng dẫn ký lại 7 ngày (README §"Cài lên iPhone (sideload, ký free)" bước 5)
 
 ## Success Criteria
 
-- [ ] Push code → CI tự build → tải IPA về được
+- [x] Push code → CI tự build → tải IPA về được (14/12: push main → CI tự chạy → artifact tải từ https://github.com/RVOsoju/heretic-uav-msdk-ios/actions/runs/49206806331)
 - [ ] IPA cài lên iPhone 7 Plus chạy được, connect được Mini 2 (RC + aircraft bật)
-- [ ] App Key không lộ trong log/repo (kiểm tra `grep` repo + xem log CI)
+- [x] App Key không lộ trong log/repo (kiểm tra `grep` repo + xem log CI) (14/12: grep repo = 0 hit, grep full log CI = 0 hit — key chỉ sống trong secret → Info.plist sinh lúc build)
 - [ ] Quy trình sideload lại sau 7 ngày thực hiện được bởi user không cần Claude
 
 ## Risk Assessment

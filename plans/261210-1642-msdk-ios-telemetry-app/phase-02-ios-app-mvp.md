@@ -158,11 +158,11 @@ Tách 3 module nhỏ + app delegate; mỗi file một trách nhiệm.
 - [x] UdpTelemetrySender.swift
 - [x] StatusViewController.swift
 - [x] README build local + sideload
-- [ ] Push repo, build CI lần đầu xanh (chờ phase-01: user tạo repo public + `gh auth login`)
+- [x] Push repo, build CI lần đầu xanh (14/12: push 7533400→f31d657→ba42b50; green run 49206806331 sau 2 fail đầu — macos-14 retired → macos-15 + delegate `didUpdateState:`→`didUpdate:` + 6 chỗ `Self` trong stored property init)
 
 ## Success Criteria
 
-- [ ] CI build ra IPA không lỗi (xcodebuild success, artifact tồn tại)
+- [x] CI build ra IPA không lỗi (14/12: xcodebuild success 14m12s, artifact `HereticUav-unsigned-ipa` **56.1MB** — run 49206806331; DJI-SDK-iOS 4.16.2 + DJIWidget 1.6.8 compile sạch trên Xcode 16.4, chỉ warning AssetsLibrary/umbrella header từ pod)
 - [ ] Chạy trên iPhone 7 Plus thật: connect Mini 2 → thấy số liệu lên status screen
 - [ ] `tcpdump`/log trên laptop thấy gói JSON đúng schema, 2-5 Hz, đủ 5 field
 - [ ] HUD `--telemetry --geo` hết cảnh báo NOMINAL **alt** khi app đang gửi; cảnh báo NOMINAL
