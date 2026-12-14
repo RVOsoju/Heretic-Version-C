@@ -19,3 +19,8 @@ assets/k2-*.mp4
 assets/*-frames/
 # Zipped frame batches for Roboflow upload (regenerable from the frame folders).
 assets/*.zip
+
+# Nested iOS app repo (own git history, pushed to a separate PUBLIC repo;
+# the DJI App Key is injected by CI and the generated Info.plist is ignored,
+# so nothing secret ever lands here).
+msdk-ios-app/

@@ -1,7 +1,7 @@
 ---
 phase: 2
 title: "App Swift MVP: MSDK telemetry → UDP"
-status: pending
+status: in-progress
 priority: P1
 effort: "2-4 ngày (Claude viết code; user chỉ compile/test khi có Mac/CI)"
 dependencies: [1]
@@ -32,17 +32,71 @@ chỉ laptop nhập được). **Không** preview video, **không** AI trên pho
   chưa verify camera/telemetry side): các nghi vấn — `DJICamera.videoFeeder` vs tên khác;
   gimbal attitude (DJIGimbal, đơn vị degree/radian?); heading (attitudeHeading? compass?);
   altitude (above home? above takeoff? MSL? — phải khớp semantics `alt_m` của `build_uav_pose`);
-  GPS state (fix hợp lệ lấy ở đâu).
+  GPS state (fix hợp lệ lấy ở đâu). → **đã giải quyết toàn bộ 12/10/2026** từ header SDK chính
+  hãng (xem mục "API V4 đã verify" bên dưới) — không còn gì phải đoán.
 - Swift file đặt tên **PascalCase** theo chuẩn Swift; project đặt tại `msdk-ios-app/` (nested
   repo, ignored bởi repo chính).
 - **XcodeGen** (`project.yml`) thay vì pbxproj tay → sinh được project trên Linux/CI, diff sạch.
-  CocoaPods: `DJI-SDK-iOS ~> 4.16.2` + `DJIWidget ~> 1.6.7`.
+  CocoaPods: 3 pod theo đúng `SwiftSampleCode/Podfile` — `DJI-SDK-iOS ~> 4.16.2` +
+  `DJIWidget ~> 1.6.8` + `DJIFlySafeDatabaseResource ~> 01.00.01.18` (đã kiểm tra còn trên
+  trunk, 12/10/2026). Không `use_frameworks!` — static link như sample.
 - UDP: `NWConnection`/`Datagram` hoặc `Socket` POSIX — ưu tiên API chuẩn Apple, bỏ gói ngay
   khi lỗi (fire-and-forget, không retry — feed có staleness 5s rồi HUD tự fallback).
 - Địa chỉ laptop: field Text trong app + lưu `UserDefaults`; IP sai chỉ làm mất telemetry,
   không crash (guard mọi thứ).
 - Mini 2 gimbal **không yaw** → pitch chỉ là góc nâng/hạ của gimbal; heading lấy từ máy bay. `hdg` gửi theo
-  chuẩn compass bearing (khớp `build_uav_pose` — đọc code để chốt, 0-360 độ bắc thực).
+  chuẩn compass bearing — **đã verify**: MSDK V4 trả degree `[-180, 180]` (0 = Bắc, += Đông,
+  `DJICompass.h:61-65`), Python tự normalize bằng `hdg % 360` (`tactical_targets.py:149`) nên
+  không cần quy đổi về 0-360 bên app.
+
+## API V4 đã verify (12/10/2026 — báo cáo đầy đủ: [researcher report](../reports/researcher-261210-msdk-v4-api-mapping.md))
+
+Verify trực tiếp từ **header SDK chính hãng 4.16.2** (`DJISDK.framework/Headers` — tải từ CDN
+trong podspec, không phải đoán) + `SwiftSampleCode`. Các giả định cũ bị sửa:
+
+- Legacy key constant (`DJIFlightControllerKeyGPSLatitude`…) **không tồn tại** trong 4.16.2 —
+  chỉ còn KeyedInterface `DJIFlightControllerParam*` + state object qua delegate.
+- `DJICamera.videoFeeder` **không tồn tại** — đường video (phase sau):
+  `DJISDKManager.videoFeeder()?.primaryVideoFeed`.
+- `aircraft.gimbals`/`.cameras` là **NSArray nullable** (Mini 2 → `.first`), không phải property
+  singular (`DJIAircraft.h:311`).
+- Register flow: Info.plist key `"DJISDKAppKey"` → `DJISDKManager.registerApp(with: self)` →
+  `appRegisteredWithError` → **bắt buộc** `DJISDKManager.startConnectionToProduct()` →
+  `productConnected`. Delegate bắt buộc (theo `@required` trong header): `appRegisteredWithError`
+  + `didUpdateDatabaseDownloadProgress`; còn lại `@optional`. Detect model:
+  `aircraft.model == DJIAircraftModelNameDJIMini2`.
+- Đường data KISS nhất (không KeyManager listener): `fc.delegate` →
+  `flightController(_:didUpdateState:)` (push ~10Hz theo doc, `DJIFlightController.h:103`) +
+  `gimbal.delegate` → `gimbal(_:didUpdateState:)` (`DJIGimbal.h:43`); compass **pull** qua
+  `fc.compass?.heading`.
+
+| Field UDP | Nguồn MSDK | Đơn vị gốc | Quy đổi | Gate gửi |
+|---|---|---|---|---|
+| lat/lon | `state.aircraftLocation` (CLLocation, nil nếu invalid — `DJIFlightControllerState.h:41`) | degree WGS-84 | không | `!= nil` + `CLLocationCoordinate2DIsValid` |
+| alt | `state.altitude` | **mét, áp kế (barometer), tương đối điểm TAKEOFF** — không phải MSL (`:66-69`) | không — khớp semantics `alt_m` của contract | `isFinite` |
+| hdg | `fc.compass?.heading` (pull) | **degree [-180,180], 0=Bắc, +=Đông** (`DJICompass.h:61-65`) | không cần — Python `hdg % 360` tự normalize | `!hasError && !isCalibrating`; lỗi → omit field → laptop fallback chord GPS |
+| pitch | `gstate.attitudeInDegrees.pitch` (float, struct `DJIGimbalBaseTypes.h:139-161`) | **degree**, "relative to the aircraft", 0 = level | **dấu không doc → test thực tế**; convention của ta: 0=ngang, âm=chui xuống (`tactical_geolocation.py:30`); nếu ngược thì flip hằng số `pitchSign` trong TelemetrySampler | omit đến khi có gimbal push đầu tiên |
+| id | literal `"uav"` | — | — | bắt buộc |
+
+Hợp đồng packet (verify từ `tactical_telemetry_feed.py`): **không cần field `t`** (feed dùng
+`time.time()` lúc nhận); gửi **đủ mọi field có giá trị trong mọi packet** (`_extra` giữ dict cuối
+không rỗng — tránh reuse giá trị cũ dưới 5s); ~90B ≪ giới hạn 512B; mất fix → ngừng gửi → feed
+stale 5s → HUD fallback.
+
+Quyết định (trong phạm vi plan đã duyệt):
+
+- **GPS gate MVP** = location khác nil + coordinate hợp lệ (DJI tự nil-out khi invalid). Chưa siết
+  `GPSSignalLevel ≥ 3`: tên property trong Swift chưa verify được (sample không dùng bao giờ) và
+  cần gửi được UDP cả khi fix yếu để test trong nhà. Status screen hiện `satelliteCount`
+  (`:28`, NSUInteger — an toàn) để chẩn đoán; siết ngưỡng sau này là 1 dòng nếu dữ liệu hiện
+  trường cho thấy nhiễu.
+- **Thread**: delegate push về thread không xác định (doc không ghi) → sampler chỉ cache giá trị
+  đọc được trong callback (không giữ state object của SDK); timer 3 Hz trên main runloop; mọi
+  cập nhật UI hop qua `DispatchQueue.main`.
+- **Pitch consumption phía laptop**: `build_uav_pose()` (`tactical_targets.py:189-191`) chưa đọc
+  pitch từ feed — wiring thuộc bước 1 phase-04 (đã lên kế hoạch); app cứ gửi đúng hợp đồng.
+- Chỉ test thực mới chốt được (không suy ra từ doc/header): dấu pitch; compass pull có cập nhật
+  đều khi chỉ pull hay không; Swift bridging của struct/enum.
 
 ## Requirements
 
@@ -52,12 +106,13 @@ chỉ laptop nhập được). **Không** preview video, **không** AI trên pho
     `<laptop-ip>:8888` ở 2-5 Hz khi có GPS fix; không gửi khi mất fix.
   - Status screen: trạng thái SDK/RC/aircraft, lat/lon, alt, hdg, pitch, số gói đã gửi, ô nhập
     IP laptop.
-  - App Key đọc từ Info.plist (CI nhúng từ secret; lúc dev local user tự dán — file
-    `Info.plist` chứa key bị gitignore, bản mẫu `Info.plist.template` được track).
+  - App Key đọc từ Info.plist (CI nhúng từ secret; lúc dev local user tự dán). Info.plist do
+    xcodegen sinh từ khối `info:` trong `project.yml` (bỏ `Info.plist.template` riêng cho ít
+    file); bản sinh ra chứa key thật nên bị gitignore.
 - Non-functional:
   - Crash-free khi: mất kết nối RC, mất fix GPS, IP sai, app nền (tạm dừng gửi khi vào
     background — iOS sẽ suspend; ghi chú trong UI).
-  - Code Swift thuần Apple API, không thêm pod khác ngoài 2 pod DJI.
+  - Code Swift thuần Apple API, không thêm pod nào ngoài 3 pod DJI của sample chính hãng.
   - Mọi file < 200 dòng; comment ASCII.
 
 ## Architecture
@@ -73,10 +128,11 @@ Tách 3 module nhỏ + app delegate; mỗi file một trách nhiệm.
 
 ## Related Code Files
 
-- Create: `msdk-ios-app/project.yml`, `msdk-ios-app/Podfile`, `msdk-ios-app/.gitignore`,
-  `msdk-ios-app/Info.plist.template`, `msdk-ios-app/Sources/*.swift` (AppDelegate,
+- Create: `msdk-ios-app/project.yml` (XcodeGen — khối `info:` sinh Info.plist từ template nhúng
+  sẵn, thay cho file `Info.plist.template` riêng), `msdk-ios-app/Podfile` (3 pod sample chính
+  hãng), `msdk-ios-app/.gitignore`, `msdk-ios-app/Sources/*.swift` (AppDelegate,
   SDKConnectionManager, TelemetrySampler, UdpTelemetrySender, StatusViewController),
-  `msdk-ios-app/README.md` (cách build local + sideload)
+  `msdk-ios-app/README.md` (build local + CI + sideload)
 - Modify: `.gitignore` (repo chính) — thêm `msdk-ios-app/`
 
 ## Implementation Steps
@@ -94,22 +150,24 @@ Tách 3 module nhỏ + app delegate; mỗi file một trách nhiệm.
 
 ## Todo List
 
-- [ ] Research tên API V4 từ SwiftSampleCode
-- [ ] Chốt mapping đơn vị/semantics từ tactical_telemetry_feed.py + tactical_targets.py
-- [ ] Scaffold project.yml/Podfile/Sources
-- [ ] SDKConnectionManager.swift
-- [ ] TelemetrySampler.swift
-- [ ] UdpTelemetrySender.swift
-- [ ] StatusViewController.swift
-- [ ] README build local + sideload
-- [ ] Push repo, build CI lần đầu xanh
+- [x] Research tên API V4 từ SwiftSampleCode (12/10 — header SDK chính hãng 4.16.2 tải từ CDN + sample; kết luận ở mục "API V4 đã verify")
+- [x] Chốt mapping đơn vị/semantics từ tactical_telemetry_feed.py + tactical_targets.py (12/10 — bảng mapping bên dưới)
+- [x] Scaffold project.yml/Podfile/Sources (12/10 — 9 file; Swift chỉ dùng API đã verify từ header chính hãng)
+- [x] SDKConnectionManager.swift
+- [x] TelemetrySampler.swift
+- [x] UdpTelemetrySender.swift
+- [x] StatusViewController.swift
+- [x] README build local + sideload
+- [ ] Push repo, build CI lần đầu xanh (chờ phase-01: user tạo repo public + `gh auth login`)
 
 ## Success Criteria
 
 - [ ] CI build ra IPA không lỗi (xcodebuild success, artifact tồn tại)
 - [ ] Chạy trên iPhone 7 Plus thật: connect Mini 2 → thấy số liệu lên status screen
 - [ ] `tcpdump`/log trên laptop thấy gói JSON đúng schema, 2-5 Hz, đủ 5 field
-- [ ] HUD `--telemetry --geo` không còn cảnh báo NOMINAL alt/pitch khi app đang gửi
+- [ ] HUD `--telemetry --geo` hết cảnh báo NOMINAL **alt** khi app đang gửi; cảnh báo NOMINAL
+      **pitch** chỉ hết sau bước 1 wiring consumption của phase-04 (`build_uav_pose()` chưa đọc
+      pitch từ feed — xác minh tại `tactical_targets.py:190`)
 
 ## Risk Assessment
 
