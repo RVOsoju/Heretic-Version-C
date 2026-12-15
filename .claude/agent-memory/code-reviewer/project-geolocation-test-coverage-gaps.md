@@ -1,6 +1,6 @@
 ---
 name: project-geolocation-test-coverage-gaps
-description: tactical_geolocation's suite is no longer sign-blind (golden vectors catch all 10 sign flips); the residual gaps are unpinned guard thresholds + two empirically-proven live defects (alt->0+ collapse, unsatisfiable heading dt)
+description: tactical_geolocation's suite is no longer sign-blind (golden vectors catch all 10 sign flips); residual gaps are unpinned guard thresholds + alt->0+ collapse (live) + heading dt, whose build_uav_pose variant was fixed 15/12 (W8d3 dedupe) leaving only the cap-vs-sender-rate cliff
 metadata:
   type: project
 ---
@@ -28,6 +28,15 @@ caught. Do not re-litigate orientation.
 **Why:** both are silent — `None`/`nan` is the module's declared failure mode, so CI
 stays green and the HUD falls back with no log. They only surface as wrong or missing
 alerts in the field.
+
+**Update 2026-12-15 (W8d3):** defect #2's live variant in `build_uav_pose` is FIXED — the
+per-frame `(pos, now)` append collapsed the 32-point history to ~0.53s at 60 FPS, so the
+4s/20m heading guard never fired above 8 FPS. Fix = dedupe (append only when pos differs
+from `hist[-1][0]`); verified discriminating (2 checks fail pre-fix). The 2-element-buffer
+variant above still applies to any caller that keeps only the last two positions.
+Residual cliff of the same family: dedupe collapses exact repeats only, so a jittery hover
+appends ~1 pt/packet and `HEADING_MAX_POINTS=32` bounds history to 32/rate s — movement
+heading needs sender ≤8Hz (1Hz default and iOS 2-5Hz are fine).
 
 **How to apply:** when reviewing anything in this module or its wiring, (a) probe
 degenerate-but-legal numeric inputs (0+, 1e308, NaN) rather than trusting guards that

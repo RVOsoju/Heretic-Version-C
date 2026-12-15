@@ -147,7 +147,7 @@ Chế độ (heretic_phase4_hud.py):
       <15%, hướng đúng — **AC6** (nuôi gater `distance_m`, interface không đổi)
 - [ ] Bay thật (nếu bay được): cone lệch hướng bay thực <45° — **AC6** (real)
 - [x] `python test_degradation_modes.py` PASS: FULL→POS-ONLY→LOCAL, mỗi chuyển ≤5s, không crash — **AC5/AC8** (14/12: PASS 10/10 check, LOCAL sau 4.9s ≤ TTL 5s, không crash; `--sim` không đổi)
-- [ ] Chạy tích hợp 10 phút: ≥15fps, không crash, badge chế độ hiện — **AC8**
+- [x] Chạy tích hợp 10 phút: ≥15fps, không crash, badge chế độ hiện — **AC8** (15/12 W8d3, GPU 2: model **6c** + clip K2 cyclops4 13.9 phút + telemetry + `--geo`; 24,990/24,990 frames, median **61.4 FPS** (min 30.0 sau warmup 5.3s), 0 traceback; `[MODE] - -> FULL` + badge; capture live FULL→POS-ONLY khi EOF. Lưu ý: số này là SERVER — AC8 laptop ≥15 vẫn chờ đo lại (câu hỏi mở #3); phát hiện + fix bug heading-from-movement trong lúc chạy — xem weekly-261214-w5-w8.md)
 - [ ] `git diff tactical_telemetry_feed.py` **additive-only** (~8 dòng: optional field `alt/hdg/pitch` + `extra()`; `fresh()`/`relative_positions()`/TTL không đổi ký nghĩa) — ràng buộc interface (nới 04/12: roadmap W7 yêu cầu `alt` vào payload)
 
 ## Risk Assessment

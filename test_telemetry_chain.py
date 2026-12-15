@@ -10,6 +10,7 @@ import math
 import socket
 import sys
 import time
+import types
 
 import cv2
 import numpy as np
@@ -17,7 +18,8 @@ import numpy as np
 from heretic_phase4_hud import make_sim_frame
 from tactical_hud_renderer import render_hud
 from tactical_slm import TacticalAlertGater, evaluate_alert, template_alert
-from tactical_targets import enemies_payload, minimap_units_from_feed
+from tactical_targets import (build_uav_pose, enemies_payload,
+                              minimap_units_from_feed)
 from tactical_telemetry_feed import (EARTH_M_PER_DEG_LAT, TelemetryFeed,
                                      is_friendly_by_gps)
 
@@ -152,6 +154,36 @@ def main():
     check("field rac (hdg='rac') -> bo truong do, giu alt + vi tri khong doi",
           feed.extra("uav", "hdg") is None and feed.extra("uav", "alt") == 30.0
           and feed.fresh("uav") is not None and feed.relative_positions(SOLDIER) == rel_before)
+
+    # --- Heading tu chuyen dong UAV: history ghi 1 diem MOI PACKET, khong phai moi frame ---
+    # build_uav_pose goi moi khung; neu append theo frame, cap 32 diem cat history
+    # xuong <1s tai 60 FPS -> nguong 20m/4s (uav_heading_deg) khong bao gio dat.
+    args_geo = types.SimpleNamespace(uav_heading=None, cam_alt=None,
+                                    cam_fov=None, cam_pitch=None)
+    hist_mv = []
+    # Node rieng "uav-probe": node "uav" o tren da duoc gui alt=30 (packet rac) ->
+    # dung node do thi nguon cao bay la 'udp', khong test duoc nhanh 'nominal'.
+    send_pos(tx, "uav-probe", slat, slon)  # packet A: dung tai vi tri lich
+    t_mv0 = time.time()
+    while time.time() - t_mv0 < 4.5:  # ~4.5s o toc do frame 60fps (~270 khung)
+        time.sleep(1 / 60)
+        build_uav_pose(feed, args_geo, "uav-probe", hist_mv, time.time())
+    send_pos(tx, "uav-probe", slat,
+             slon + 25 / (EARTH_M_PER_DEG_LAT * coslat))  # packet B: +25m Dong
+    time.sleep(0.3)
+    t_mv1 = time.time()
+    pose_mv, note_mv = None, None
+    while time.time() - t_mv1 < 0.6:
+        time.sleep(1 / 60)
+        pose_mv, note_mv = build_uav_pose(feed, args_geo, "uav-probe", hist_mv, time.time())
+    check("heading tu chuyen dong: 2 packet cach 25m/~4.8s -> resolve",
+          pose_mv is not None, f"(note={note_mv!r})")
+    check("payload thieu alt -> nguon cao bay la nominal", note_mv == "nominal")
+    hist_stat = []
+    pose_st = None
+    for _ in range(30):  # UAV dung yen: vi tri trung nhau moi frame -> None
+        pose_st, _note_st = build_uav_pose(feed, args_geo, "uav-probe", hist_stat, time.time())
+    check("UAV dung yen -> heading None (fallback anchor)", pose_st is None)
 
     tx.close()
     feed.stop()

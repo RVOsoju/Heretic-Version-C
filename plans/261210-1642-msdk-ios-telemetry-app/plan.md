@@ -48,8 +48,8 @@ với bảng @1280 đầy đủ. Watcher B (b2dlvlsc9) sẽ báo hiệu. Sau đ�
 | Phase | File | Nội dung | Status |
 |---|---|---|---|
 | 01 | [phase-01-repo-appkey.md](phase-01-repo-appkey.md) | Repo public mới + DJI Developer App Key + bundle ID (việc tay của user) | **completed** (14/12) |
-| 02 | [phase-02-ios-app-mvp.md](phase-02-ios-app-mvp.md) | App Swift MVP: MSDK connect → đọc telemetry → UDP JSON (code viết được ngay trên Linux) | in-progress (code + CI xanh ✓ 14/12; còn: chạy iPhone thật + tcpdump + HUD) |
-| 03 | [phase-03-ci-sideload.md](phase-03-ci-sideload.md) | GitHub Actions workflow (xcodegen + pod install + xcodebuild, artifact IPA) + hướng dẫn Sideloadly | in-progress (CI green run 49206806331, artifact 56.1MB ✓ 14/12; còn: sideload lần đầu) |
+| 02 | [phase-02-ios-app-mvp.md](phase-02-ios-app-mvp.md) | App Swift MVP: MSDK connect → đọc telemetry → UDP JSON (code viết được ngay trên Linux) | in-progress (code + CI xanh ✓ 14/12; evidence alt server-side ✓ 15/12 W8d3; còn: chạy iPhone thật + tcpdump) |
+| 03 | [phase-03-ci-sideload.md](phase-03-ci-sideload.md) | GitHub Actions workflow (xcodegen + pod install + xcodebuild, artifact IPA) + hướng dẫn Sideloadly | in-progress (artifact mới nhất run **49378019598** 15/12, 56,119,843 B, expires 14/03/2027 — sideload tối 15/12) |
 | 04 | [phase-04-integration-test.md](phase-04-integration-test.md) | Test end-to-end: app → UDP → `--telemetry --geo` HUD; checklist mạng hiện trường | pending |
 
 ## Rủi ro chính

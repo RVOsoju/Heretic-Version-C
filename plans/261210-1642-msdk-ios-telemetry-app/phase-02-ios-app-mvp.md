@@ -162,12 +162,16 @@ Tách 3 module nhỏ + app delegate; mỗi file một trách nhiệm.
 
 ## Success Criteria
 
-- [x] CI build ra IPA không lỗi (14/12: xcodebuild success 14m12s, artifact `HereticUav-unsigned-ipa` **56.1MB** — run 49206806331; DJI-SDK-iOS 4.16.2 + DJIWidget 1.6.8 compile sạch trên Xcode 16.4, chỉ warning AssetsLibrary/umbrella header từ pod)
+- [x] CI build ra IPA không lỗi (14/12: xcodebuild success 14m12s, artifact `HereticUav-unsigned-ipa` **56.1MB** — run 49206806331; DJI-SDK-iOS 4.16.2 + DJIWidget 1.6.8 compile sạch trên Xcode 16.4, chỉ warning AssetsLibrary/umbrella header từ pod). Run mới nhất **49378019598** (15/12, commit 9c1e80c, thêm 3 permission key) — artifact 56,119,843 B, expires 14/03/2027 → **sideload dùng run này**
 - [ ] Chạy trên iPhone 7 Plus thật: connect Mini 2 → thấy số liệu lên status screen
 - [ ] `tcpdump`/log trên laptop thấy gói JSON đúng schema, 2-5 Hz, đủ 5 field
 - [ ] HUD `--telemetry --geo` hết cảnh báo NOMINAL **alt** khi app đang gửi; cảnh báo NOMINAL
       **pitch** chỉ hết sau bước 1 wiring consumption của phase-04 (`build_uav_pose()` chưa đọc
       pitch từ feed — xác minh tại `tactical_targets.py:190`)
+      - Progress 15/12 (W8d3, phía server): 3 tầng nguồn alt đã verify — sender gửi alt →
+        `nguon udp`; không gửi → `nguon nominal` + note lý do; thêm 3 check
+        `test_telemetry_chain.py` cho heading/alt. Đóng criterion sau khi chạy iPhone thật
+        (app gửi alt thật → `udp`).
 
 ## Risk Assessment
 

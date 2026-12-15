@@ -15,6 +15,7 @@ LCD 7-inch: render_hud() la ham thanh -> chi can doi phan hien thi
 """
 
 import argparse
+import signal
 import time
 
 import cv2
@@ -272,79 +273,96 @@ def main():
     fps_n, fps_t0 = 0, time.time()
     last_frame = None  # frame cuoi cung — freeze khi mat video (POS-ONLY/LOCAL)
     link_mode = None   # FULL / POS-ONLY / LOCAL — chi log khi doi trang thai
-    while cap.isOpened():
-        success, frame = cap.read()
-        if success:
-            last_frame = frame
-        else:
-            # Mat video (het file / rtsp chet): KHONG break nua — freeze frame cuoi
-            # va tiep tuc vong lap de telemetry + minimap con song (degradation AC5).
-            frame = last_frame
-            if frame is None:
-                break  # nguon chet tu khung dau tien — khong co gi de freeze
-        # Che do link (2 boolean re): video song = FULL (telemetry chet thi canh bao
-        # NOMINAL cu loai ri); video chet con GPS moi = POS-ONLY; mat het = LOCAL.
-        # Khong --telemetry thi link coi xong → mat video = POS-ONLY.
-        link_ok = feed is None or feed.fresh(args.uav_node) is not None
-        new_mode = "FULL" if success else ("POS-ONLY" if link_ok else "LOCAL")
-        if new_mode != link_mode:
-            print(f"[MODE] {link_mode or '-'} -> {new_mode}", flush=True)
-            link_mode = new_mode
-        if success:
-            if cx is None:  # khung dau tien: doc kich thuoc thuc te
-                h, w = frame.shape[:2]
-                cx, cy = w // 2, h // 2
-                frame_wh = (w, h)
-            results = model.track(frame, persist=True, tracker="bytetrack.yaml",
-                                  stream=False, verbose=False, device=yolo_device,
-                                  quantize=yolo_quantize)
-            uav_pose, geo_note = (build_uav_pose(feed, args, args.uav_node, geo_hist, time.time())
-                                  if args.geo else (None, ""))
-            log_geo(uav_pose, geo_note)
-            tactical = build_tactical_data(results, cx, cy, PIXEL_TO_METER, model.names,
-                                           friendly_fn, tracker=tracker, ts=time.time(),
-                                           pose=uav_pose, soldier_latlon=soldier_latlon,
-                                           frame_wh=frame_wh)
-            if args.geo:
-                for t in tactical:
-                    if t["geo"]:
-                        geo_used += 1
-                    else:
-                        geo_fallback += 1
-            tracker.prune()
-            alert = evaluate_alert(enemies_payload(tactical), gater, use_slm=args.slm)
-            flash_left = 3 if alert else max(0, flash_left - 1)  # flash 3 khung (~100ms @30fps, khong am)
-            fps_n += 1
-            if fps_n % 30 == 0:  # bao FPS moi 30 khung de do realtime
-                fps = fps_n / (time.time() - fps_t0)
-                fps_n, fps_t0 = 0, time.time()
-                print(f"[FPS] {fps:.1f}")
-        else:
-            # Freeze: frame cu nen khong suy ra muc tieu moi — blip dich cu tu
-            # fading/afterglow BlipStore; alert bar thay bang thong diep mat link
-            # (khong con giam sat gi nen "AN TOAN" la sai su that).
-            tactical = []
-            alert = None
-            flash_left = 0
-            time.sleep(0.033)  # freeze ~30fps; nhap nhay tinh theo dong ho (now)
-        gps_units = minimap_units_from_feed(feed, soldier_latlon)
-        now = time.time()
-        blips = frame_blips(blip_store, tactical, DANGEROUS_TARGETS, gps_units, now)
-        bar = alert
-        if link_mode == "POS-ONLY":
-            bar = "MAT LIEN KET VIDEO - ANH CUOI, TELETEMETRY VAN CON"
-        elif link_mode == "LOCAL":
-            bar = "MAT LIEN KET - TELETEMETRY DA CUOI, CHE DO NOMINAL"
-        hud = render_hud(frame, tactical, bar, now, gps_units,
-                         flash=flash_left > 0, heading_deg=heading_deg,
-                         blips=blips, dangerous_targets=DANGEROUS_TARGETS,
-                         mode_text=link_mode)
-        if args.headless:
-            continue  # khong GUI — vong lap chay den khi kill (bench/test server)
-        cv2.imshow("Heretic Tactical HUD - Phase 4", hud)
-        if cv2.waitKey(1) & 0xFF == ord('q'):
-            break
+    def _on_term(signum, stack):
+        raise KeyboardInterrupt  # SIGTERM (timeout/kill) -> cung duong Ctrl+C
 
+    signal.signal(signal.SIGTERM, _on_term)
+    try:
+        while cap.isOpened():
+            success, frame = cap.read()
+            if success:
+                # copy: render_hud ve TRONG len frame o cuoi vong — khong copy thi
+                # last_frame mang nguyen HUD cua frame song (badge + box cu in lung
+                # xuong nen anh freeze).
+                last_frame = frame.copy()
+            else:
+                # Mat video (het file / rtsp chet): KHONG break nua — freeze frame cuoi
+                # va tiep tuc vong lap de telemetry + minimap con song (degradation AC5).
+                if last_frame is None:
+                    break  # nguon chet tu khung dau tien — khong co gi de freeze
+                # Moi vong freeze render tren ban copy moi -> idempotent (badge/bar
+                # cu khong tich dau qua cac vong).
+                frame = last_frame.copy()
+            # Che do link (2 boolean re): video song = FULL (telemetry chet thi canh bao
+            # NOMINAL cu loai ri); video chet con GPS moi = POS-ONLY; mat het = LOCAL.
+            # Khong --telemetry thi link coi xong → mat video = POS-ONLY.
+            link_ok = feed is None or feed.fresh(args.uav_node) is not None
+            new_mode = "FULL" if success else ("POS-ONLY" if link_ok else "LOCAL")
+            if new_mode != link_mode:
+                print(f"[MODE] {link_mode or '-'} -> {new_mode}", flush=True)
+                link_mode = new_mode
+            if success:
+                if cx is None:  # khung dau tien: doc kich thuoc thuc te
+                    h, w = frame.shape[:2]
+                    cx, cy = w // 2, h // 2
+                    frame_wh = (w, h)
+                results = model.track(frame, persist=True, tracker="bytetrack.yaml",
+                                      stream=False, verbose=False, device=yolo_device,
+                                      quantize=yolo_quantize)
+                uav_pose, geo_note = (build_uav_pose(feed, args, args.uav_node, geo_hist, time.time())
+                                      if args.geo else (None, ""))
+                log_geo(uav_pose, geo_note)
+                tactical = build_tactical_data(results, cx, cy, PIXEL_TO_METER, model.names,
+                                               friendly_fn, tracker=tracker, ts=time.time(),
+                                               pose=uav_pose, soldier_latlon=soldier_latlon,
+                                               frame_wh=frame_wh)
+                if args.geo:
+                    for t in tactical:
+                        if t["geo"]:
+                            geo_used += 1
+                        else:
+                            geo_fallback += 1
+                tracker.prune()
+                alert = evaluate_alert(enemies_payload(tactical), gater, use_slm=args.slm)
+                flash_left = 3 if alert else max(0, flash_left - 1)  # flash 3 khung (~100ms @30fps, khong am)
+                fps_n += 1
+                if fps_n % 30 == 0:  # bao FPS moi 30 khung de do realtime
+                    fps = fps_n / (time.time() - fps_t0)
+                    fps_n, fps_t0 = 0, time.time()
+                    print(f"[FPS] {fps:.1f}")
+            else:
+                # Freeze: frame cu nen khong suy ra muc tieu moi — blip dich cu tu
+                # fading/afterglow BlipStore; alert bar thay bang thong diep mat link
+                # (khong con giam sat gi nen "AN TOAN" la sai su that).
+                tactical = []
+                alert = None
+                flash_left = 0
+                time.sleep(0.033)  # freeze ~30fps; nhap nhay tinh theo dong ho (now)
+            gps_units = minimap_units_from_feed(feed, soldier_latlon)
+            now = time.time()
+            blips = frame_blips(blip_store, tactical, DANGEROUS_TARGETS, gps_units, now)
+            bar = alert
+            if link_mode == "POS-ONLY":
+                # "TELETEMETRY VAN CON" chi dung khi co feed — khong --telemetry thi
+                # link_ok tu dong true (feed is None) nhung khong co gi de "con".
+                bar = ("MAT LIEN KET VIDEO - ANH CUOI, TELETEMETRY VAN CON" if feed
+                       else "MAT LIEN KET VIDEO - ANH CUOI")
+            elif link_mode == "LOCAL":
+                # Telemetry chet -> build_uav_pose tra (None, "mat tin hieu") -> geo
+                # OFF ve anchor; "nominal" chi la ten nguon alt khi geo dang ON.
+                bar = "MAT LIEN KET - TELETEMETRY DA CUOI"
+            hud = render_hud(frame, tactical, bar, now, gps_units,
+                             flash=flash_left > 0, heading_deg=heading_deg,
+                             blips=blips, dangerous_targets=DANGEROUS_TARGETS,
+                             mode_text=link_mode)
+            if args.headless:
+                continue  # khong GUI — vong lap chay den khi kill (bench/test server)
+            cv2.imshow("Heretic Tactical HUD - Phase 4", hud)
+            if cv2.waitKey(1) & 0xFF == ord('q'):
+                break
+
+    except KeyboardInterrupt:
+        pass  # Ctrl+C/SIGTERM -> di xuong duoi: release + [GEO] Tong ket + feed.stop
     cap.release()
     if not args.headless:
         cv2.destroyAllWindows()

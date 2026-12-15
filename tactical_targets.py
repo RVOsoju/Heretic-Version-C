@@ -171,7 +171,12 @@ def build_uav_pose(feed, args, node_id, hist, now):
     pos = feed.fresh(node_id)
     if pos is None:
         return None, f"node '{node_id}' mat tin hieu"
-    hist.append((pos, now))
+    # 1 packet = 1 history point: fresh() tra trung vi tri toi packet ke den;
+    # append theo moi frame bao hist bi HEADING_MAX_POINTS cat xuong <1s tai
+    # 60 FPS, nen nguong 20m/4s khong bao gio duoc dat (heading tu chuyen
+    # dong thanh dead code). Dedupe: bo qua frame trung vi tri voi diem cuoi.
+    if not hist or hist[-1][0] != pos:
+        hist.append((pos, now))
     del hist[:-HEADING_MAX_POINTS]
     while hist and now - hist[0][1] > HEADING_WINDOW_S:
         del hist[0]
