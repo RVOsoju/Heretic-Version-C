@@ -1,6 +1,6 @@
 ---
 title: App iOS MSDK — node telemetry UAV chính (thay ESP32)
-status: in-progress
+status: cancelled
 priority: P1
 effort: medium
 branch: main
@@ -9,6 +9,14 @@ created: 261210-1642
 ---
 
 # App iOS MSDK — node telemetry UAV
+
+> **⚠ CANCELLED 17/12/2026** — sau 2 ngày test (từ tối 15/12): app crash / không kết nối
+> được + kết nối nhưng telemetry rỗng (build/sideload OK — lỗi runtime; MSDK V4 4.16.2).
+> **Thay thế (user chốt 17/12):** video = **RTMP/MediaMTX** (`docs/network-setup.md` §0.4);
+> telemetry node `uav` = **ESP32+NEO-6M** (T2 §7.5); node ally/soldier = **app local
+> CoreLocation-only** — giữ nguyên repo iOS + CI + quy trình Sideloadly của plan này,
+> chỉ bỏ dependency MSDK. Chi tiết + thứ tự làm:
+> `plans/reports/pm-261217-1000-msdk-retirement-and-replacement.md`.
 
 ## Mục tiêu
 

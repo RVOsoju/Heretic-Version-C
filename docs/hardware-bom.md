@@ -33,13 +33,13 @@ Hệ thống gồm 3 node:
 | 2 | GPS NEO-6M (5 Hz, kèm anten patch) | 2 | (a) Gắn flycam → vị trí UAV. (b) Mang theo lính → vị trí lính (`read_soldier_gps()`) | Ra toạ độ sau ~10–30 s có trời; baud 9600, NMEA `$GPRMC` |
 | 3 | ESP32 DevKitC (WROOM-32, WiFi 2,4 GHz) | 1 | Gắn flycam: đọc NMEA từ NEO-6M, broadcast UDP JSON 1 Hz tới laptop | Chỉ flycam cần phát; bên lính đọc theo UART nên không cần thêm |
 | 4 | Adapter USB TTL (CH340 hoặc FTDI) | 1 | Node lính: cầu nối NEO-6M ↔ laptop; nhận `/dev/ttyUSB0` trên Linux | Dùng cho cả test bàn và field |
-| 5 | Buck converter 5 V → 3,3 V (LM2596, 1 A) | 1 | Node flycam: lấy 3,3 V từ BEC 5 V của FC để cấp cho ESP32 + NEO-6M | Phải chịu peak ~500 mA khi ESP32 phát WiFi |
+| 5 | Buck converter 5 V → 3,3 V (LM2596, 1 A) | 1 | **Test bàn**: hạ nguồn 5 V ngoài cấp cho ESP32 + NEO-6M trên breadboard (§6) | Trên drone dùng pin LiPo riêng (#11) → không qua LM2596; giữ trong đơn vì rẻ và phục vụ test |
 | 6 | Tụ lọc 100 µF (điện giải) + 10 µF (ceramic) | 2 | Lọc nguồn: 100 µF đầu vào, 10 µF đầu ra của buck — chống ESP32 tự reset khi bật WiFi | Bắt buộc, ESP32 rất nhạy nhiễu nguồn |
 | 7 | Dây jumper (màu, đực-thực, đủ loại) | 1 bộ | Nối mạch test trên breadboard | ~40 sợi là đủ |
 | 8 | Breadboard 830 điểm | 1 | Gắn thử toàn bộ bo flycam trước khi lắp lên drone | Test ở bàn với nguồn 5 V ngoài |
 | 9 | Laptop có WiFi | 1 | Chạy HUD + Ollama SLM + `TelemetryFeed` (UDP port 8888) | Đã có |
 | 10 | Cáp USB Type-C / Micro-USB | 1–2 | Nạp firmware và cấp nguồn khi test ESP32 trên bàn | — |
-| 11 | Pin 18650 + sạc (tùy chọn) | 1 | Cấp nguồn flycam khi bay xa, BEC của FC không đủ dòng | Chỉ cần nếu FC không có BEC 5 V/2 A |
+| 11 | Pin LiPo 1S 3,7 V (500–1000 mAh) + bảng sạc TP4056 + boost MT3608 (5 V) | 1 | **Bắt buộc — chốt 17/12**: nguồn RIÊNG cho node flycam, không chạm nguồn drone | 500 mAh ≈ ~2 h liên tục (tải ~220 mA) ≫ 1 chuyến bay 31 phút; 18650 loại (nặng ~48 g) |
 
 ## 2. Tuỳ chọn — cho tương lai (vượt ngoài phạm vi WiFi)
 
@@ -59,26 +59,28 @@ Hệ thống gồm 3 node:
 
 ## 3. Sơ đồ nối — Node FLYCAM (ESP32 + NEO-6M)
 
-> **⚠ Blocker nguồn khi gắn lên DJI Mini 2 (lựa chọn T2, chốt 04/12):** sơ đồ dưới giả
-> định có **BEC 5 V từ flight controller**. **Mini 2 không có** — pin là pack kín riêng,
-> không có FC để chạm vào, cổng USB-C trên thân chỉ để **sạc** (chưa verify có cấp ra
-> được 5 V không). Trước khi lắp phải chốt nguồn theo 1 trong 3 cách:
-> **(a)** pin LiPo riêng cho node (~500 mAh, ~8 g) — sạch điện, không chạm pin drone,
-> nhưng cộng thêm khối lượng; **(b)** hạ nguồn từ pin drone 7,2 V qua LM2596 — phải mở
-> pack → **mất bảo hành + rủi ro chập**; **(c)** kiểm tra USB-C có output 5 V không.
-> Khối lượng ~25 g khiến Mini 2 (249 g) **vượt ngưỡng 250 g → phải đăng ký** (user đã
+> **✓ Nguồn node FLYCAM — đã chốt 17/12 (user): pin/nguồn RIÊNG, không phụ thuộc
+> nguồn drone** = phương án (a) trong 3 lựa chọn cũ (Mini 2 không có BEC 5 V từ FC;
+> hạ từ pack 7,2 V qua LM2596 phải mở pack → mất bảo hành; USB-C output chưa verify —
+> cả hai đều loại). Cách cấp: **LiPo 1S 3,7 V (500–1000 mAh, ~8–20 g) + bảng sạc
+> TP4056 + boost MT3608 5 V** → ESP32 VIN (regulator onboard) + NEO-6M VCC (breakout
+> có regulator riêng, nhận 3,3–5 V). 500 mAh ≈ ~2 h liên tục (tải ~220 mA) ≫ 1 chuyến
+> bay 31 phút. Node LÍNH không cần pin riêng: NEO-6M lấy 5 V từ **USB laptop** (§4) —
+> cáp thực dụng 1–3 m nên lính đứng gần operator (kịch bản "đứng im" ✓). Khối lượng
+> node ~25–35 g khiến Mini 2 (249 g) **vượt ngưỡng 250 g → phải đăng ký** (user đã
 > nhận, PDR §9). Ngoài ra: NEO-6M phải đặt nơi **thoáng tín hiệu GPS** và xa ăng-ten
 > OcuSync; ESP32 phải join hotspot `heretic` 2,4 GHz (OcuSync ép 5,8 GHz nên hết tranh
 > băng) — kiểm tra tầm WiFi thực tế ở khoảng cách 100–150 m trước khi tin.
 > Chi tiết đường truyền: `network-setup.md` PART 7.
 
 ```
-BEC 5 V (FC flycam) ──► LM2596 (vặn ra 3,3 V)
-                            │
-             3V3 ◄──────────┼────────── 3V3  (NEO-6M VCC)
-             GND ◄──────────┼────────── GND  (chung mass)
-                            │
-             ESP32 3V3 ◄────┘
+LiPo 1S 3,7 V ──► TP4056 (cổng sạc) ──► MT3608 (boost 5 V)
+                                            │
+              5 V ◄─────────────────────────┼───────── 5 V  (NEO-6M VCC —
+              │                             │           breakout có regulator riêng)
+        ESP32 VIN ◄─────────────────────────┘
+       (regulator onboard → 3V3)
+              GND ◄─────────────────────────┴───────── GND  (chung mass)
 
 NEO-6M TX  ──►  ESP32 GPIO16 (RX2)
 NEO-6M RX  ──►  ESP32 GPIO17 (TX2)
@@ -93,7 +95,8 @@ NEO-6M GND ──►  ESP32 GND
 | NEO-6M | ~40 mA | ~50 mA |
 | **Tổng** | **~220 mA** | **~550 mA** |
 
-→ LM2596 1 A là dư; BEC 5 V của FC cần ≥ 1,5 A.
+→ MT3608 boost 5 V / 1 A là dư (peak ~550 mA); không cần BEC/FC. Khi test bàn:
+LM2596 1 A cũng dư.
 
 **Quy tắc lắp trên drone:**
 
@@ -177,6 +180,6 @@ Firmware riêng (Arduino/C++) — **chưa viết**, sẽ viết ngay khi có ESP
 | ESP32 DevKitC | 100k – 150k |
 | USB TTL CH340 | 30k – 50k |
 | LM2596 + tụ + dây + breadboard | 100k – 150k |
-| 18650 + sạc (tùy chọn) | 100k – 200k |
+| Pin LiPo 1S + TP4056 + MT3608 (bắt buộc) | 60k – 130k |
 | LoRa × 2 + anten (tùy chọn) | 300k – 500k |
-| **Tổng (không gồm flycam/laptop)** | **~1 – 1,5 triệu VND** |
+| **Tổng (không gồm flycam/laptop)** | **~1,1 – 1,6 triệu VND** |

@@ -1,7 +1,8 @@
 # Network Setup — Hướng dẫn chi tiết từng bước (laptop + iPhone)
 
-**Mục tiêu cuối:** HUD chạy trên laptop, nhận video từ iPhone qua **AirPlay** (WiFi),
-nhận vị trí đồng đội (node 2) qua **UDP 8888** — tất cả trên 1 mạng WPA2 riêng.
+**Mục tiêu cuối:** HUD chạy trên laptop, nhận video từ iPhone qua **RTMP** (DJI Fly push →
+MediaMTX trên laptop — đường CHÍNH từ 17/12; AirPlay/UxPlay = fallback), nhận vị trí đồng
+đội (node 2) qua **UDP 8888** — tất cả trên 1 mạng WPA2 riêng.
 Đây là critical path của demo — làm theo thứ tự các Part dưới, mỗi Part có
 **điểm kiểm tra** (✓) trước khi sang Part kế.
 
@@ -12,15 +13,18 @@ làm khi drone về tay (W9).
 **Sửa 19/11:** phone là iOS → AirPlay (không scrcp/adb); node 2 = iSH trên iPhone.
 **Sửa 23/11:** app nhận AirPlay = **UxPlay** (build từ source qua MSYS2 — repo
 AirPlayReceiver cũ đã gỡ; UxPlay KHÔNG có bản `.exe` tải sẵn, phải compile).
+**Sửa 17/12:** MSDK app chết → video CHÍNH = **RTMP/MediaMTX** (§0.4; UxPlay/AirPlay hạ
+xuống fallback); telemetry UAV = **ESP32+NEO-6M** (§7.5); app iOS local thay MSDK.
 
 ```
 Mini 2 ──OcuSync 2.0 (RF riêng 2.4/5.8GHz, ~120ms)──► RC-N1 (controller, KO màn hình)
                                                           │ CÁP USB-C / Lightning
                                                           ▼
                                               iPhone (DJI Fly = màn hình phi công)
-                                                          │ AirPlay (WiFi, mạng heretic)
+                                                          │ RTMP push (WiFi, mạng heretic)
                                                           ▼
-                                  laptop: window UxPlay → mss capture → HUD (YOLO)
+                               laptop: MediaMTX → FFMPEG → HUD (YOLO)
+                  [fallback: AirPlay → window UxPlay → mss capture]
 iPhone (iSH) ──UDP 8888──► laptop: TelemetryFeed (chấm xanh trên minimap)
 ```
 
@@ -35,7 +39,7 @@ Tách băng tần (khi bay drone): **OcuSync ép 5.8GHz** trong DJI Fly
 
 ---
 
-## PART 0 — Chuẩn bị laptop (30–90 phút — build UxPlay)
+## PART 0 — Chuẩn bị laptop (RTMP §0.4 ~15 phút — CHÍNH; build UxPlay §0.2 30–90 phút — fallback)
 
 ### 0.1 Cập nhật code
 
@@ -50,7 +54,7 @@ git pull
 `udp_receive_counter.py`, `tactical_video_source.py`, `bench_window_capture.py`
 có trong thư mục.
 
-### 0.2 Build UxPlay (app nhận AirPlay trên Windows)
+### 0.2 Build UxPlay (app nhận AirPlay trên Windows — FALLBACK từ 17/12; đường chính = RTMP §0.4)
 
 UxPlay (`github.com/FDH2/UxPlay`) là server AirPlay 2 viết bằng C++. Trên Windows
 phải **compile từ source** qua MSYS2 (MinGW-64) — releases GitHub chỉ có source
@@ -126,6 +130,34 @@ Nếu IP không phải 192.168.137.1 → thay mọi chỗ `192.168.137.1` trong 
 bằng IP thật của cậu.
 
 ---
+
+### 0.4 MediaMTX — RTMP server (đường video CHÍNH, từ 17/12)
+
+MSDK chết 17/12 → video đi **RTMP**: DJI Fly (iPhone) push → MediaMTX (laptop).
+Frame **sạch, không UI DJI Fly**; MediaMTX **ghi hình ra đĩa** (bật `record: yes` trong
+`mediamtx.yml` → file vào `recordings/`). Không cần build gì — chỉ tải exe.
+
+1. Tải MediaMTX: `github.com/bluenviron/mediamtx/releases` →
+   `mediamtx-*-windows-amd64.zip` → giải nén → chạy `mediamtx.exe` → **Allow** khi
+   firewall hỏi (RTMP mặc định :1935).
+2. iPhone đã join mạng `heretic` (§0.3 hotspot hoặc router) → DJI Fly: `Transmission` →
+   `Live Streaming Platforms` → **RTMP** → URL:
+   `rtmp://<IP-laptop-trong-mạng-heretic>:1935/live/stream`
+   (hotspot Windows = `192.168.137.1`; router = IP LAN của laptop).
+3. HUD đọc stream (MediaMTX chạy trên chính laptop → đọc qua 127.0.0.1):
+
+```powershell
+.venv\Scripts\python heretic_phase4_hud.py --source rtsp --source-url rtmp://127.0.0.1:1935/live/stream --fp16
+```
+
+   (`rtsp` kind = FFMPEG + buffer 1 — `rtmp://` chạy thẳng, **không cần code mới**.)
+
+**✓ Kiểm tra:** video lên HUD + `[FPS]` ≥15 (AC8).
+
+**Lưu ý:** trễ RTMP ~1–2.5s (vs AirPlay ~0.4–0.7s, §7.4) — đủ cho gater/follow variant B.
+Chất lượng ~720p @ 1–2 Mbps (live view OcuSync vốn 720p/30fps — spec Mini 2) → đo thực
+tử ở chuyến bay B1. DJI Fly có thể cảnh báo cần internet — custom RTMP LAN thường vẫn
+chạy; nếu không → tắt Wi-Fi Assist (§7.2) hoặc thử IP LAN của router.
 
 ## PART 1 — Chuẩn bị iPhone (15 phút)
 
@@ -326,6 +358,9 @@ Gửi 5 con số (chụp màn hình console cũng được):
 
 > Trạng thái: **chưa verify trên thiết bị thật** — Mini 2 vừa về, chưa bay lần nào.
 > Mọi mục đánh dấu `⚠ verify` phải kiểm tra thực tế trước khi tin.
+>
+> **17/12:** đường video chính = **RTMP** (§0.4) — frame sạch, không UI → **D2** (ẩn
+> UI/crop) và bẫy mirror **§7.3** chỉ còn relevance khi quay lại AirPlay fallback.
 
 ### 7.1 Băng tần — lý do thật phải ép OcuSync 5.8GHz
 
@@ -409,10 +444,17 @@ qua đường này. Ba phương án:
 | **T3** | Đọc telemetry **từ hình** (OCR vùng số trên DJI Fly trong window UxPlay) | 0đ, dữ liệu **thật** | Fragile (đổi font/nền là hỏng); OCR ~1Hz nên không ảnh hưởng FPS; **chưa ai làm** |
 
 **→ CHỌN T2 (user, 04/12):** GPS thật, đúng kiến trúc đề xuất. Hệ quả đã nhận:
-**+25 g → Mini 2 vượt 250 g → phải đăng ký bay.** Blocker kỹ thuật còn lại (nguồn —
-Mini 2 không có FC/BEC để chạm vào) và 3 phương án cấp nguồn: xem
-`hardware-bom.md` §3. **Linh kiện chưa về** (user đặt 04/12) → đây là việc W8, không
-block W7 (W7 chạy sim + T1 tạm khi demo trong nhà).
+**+25 g → Mini 2 vượt 250 g → phải đăng ký bay.** Blocker nguồn đã chốt 17/12 (user):
+**pin/nguồn RIÊNG cho node flycam** — LiPo 1S + TP4056 + MT3608 (bom #11/§3), không
+chạm pack 7,2 V → giữ bảo hành; node lính lấy 5 V từ USB laptop (bom §4).
+**Linh kiện chưa về** (user đặt 04/12) → đây là việc W8, không block W7 (W7 chạy sim +
+T1 tạm khi demo trong nhà).
+
+> **Cập nhật 17/12:** app MSDK chết (crash/kết nối + telemetry rỗng sau 2 ngày test)
+> → **T2 (ESP32+NEO-6M) là nguồn GPS UAV CHÍNH** (hết vai "dự phòng"). Node ally/soldier:
+> app iOS local CoreLocation-only (giữ repo + CI + Sideloadly, bỏ MSDK) khi cần GPS thật;
+> iSH giữ làm fallback/sim. Chi tiết:
+> `plans/reports/pm-261217-1000-msdk-retirement-and-replacement.md`.
 
 **Lưu ý khi triển khai T2:** ESP32 phải join hotspot `heretic` (2,4 GHz). OcuSync ép
 5,8 GHz (§7.1) nên hết tranh băng, nhưng đây là **client WiFi thứ 3** cùng lúc với
@@ -463,3 +505,4 @@ chỉ **đóng B2**.
 | iPhone tự rơi sang 4G/5G khi bay | Hotspot không có internet → tắt **Wi-Fi Assist** trước khi bay (§7.2) |
 | Distance trên HUD sai **một hướng cố định** (không phải nhiễu) khi bay drone | Pixel là toạ độ **window UxPlay** chứ không phải camera → §7.3; phải đo FOV qua đường mirror |
 | Muốn HUD tự bay theo route (variant A) | **Không được** — DJI không dùng MAVLink, Mobile SDK không hỗ trợ Mini 2 (§7.6) → chỉ variant B (bay tay) |
+| DJI Fly RTMP không kết nối được | MediaMTX chưa chạy / firewall chặn :1935 / sai IP → chạy `mediamtx.exe`, Allow firewall, đúng IP laptop trong mạng `heretic` (§0.4) |
