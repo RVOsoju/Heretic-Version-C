@@ -137,6 +137,9 @@ MSDK chết 17/12 → video đi **RTMP**: DJI Fly (iPhone) push → MediaMTX (la
 Frame **sạch, không UI DJI Fly**; MediaMTX **ghi hình ra đĩa** (bật `record: yes` trong
 `mediamtx.yml` → file vào `recordings/`). Không cần build gì — chỉ tải exe.
 
+> **Quy trình test từng bước (tối 17/12):** `docs/rtmp-test-guide.md` — checklist
+> 7 mục + bảng lỗi + cách báo kết quả.
+
 1. Tải MediaMTX: `github.com/bluenviron/mediamtx/releases` →
    `mediamtx-*-windows-amd64.zip` → giải nén → chạy `mediamtx.exe` → **Allow** khi
    firewall hỏi (RTMP mặc định :1935).
