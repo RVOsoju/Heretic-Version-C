@@ -17,7 +17,7 @@ Hệ thống gồm 3 node:
                                                └──────────────────────────┘
 ```
 
-- **Flycam**: mang camera giám sát + bo ESP32/NEO-6M, phát vị trí của chính nó (node `uav`) qua WiFi.
+- **Flycam**: mang camera giám sát + bo ESP32/NEO-6M + la bàn, phát vị trí của chính nó (node `uav`) qua WiFi.
 - **Lính**: mang NEO-6M, nối thẳng về laptop qua USB TTL để xác định vị trí trung tâm (cùng cơ chế `read_soldier_gps()` đã viết sẵn).
 - **Laptop**: chạy HUD (Phase 4), SLM cảnh báo (Ollama) và listener UDP nhận vị trí UAV + các đồng đội.
 
@@ -29,7 +29,7 @@ Hệ thống gồm 3 node:
 
 | # | Linh kiện | Số lượng | Mục đích sử dụng | Ghi chú |
 |---|-----------|----------|------------------|---------|
-| 1 | Flycam (drone) có camera giám sát | 1 | Node UAV: mang camera + bo ESP32/NEO-6M làm tham chiếu vị trí từ trên cao | FPV quad 2,5–5 inch là đủ |
+| 1 | Flycam (drone) có camera giám sát | 1 | Node UAV: mang camera + bo ESP32/NEO-6M + la bàn làm tham chiếu vị trí từ trên cao | FPV quad 2,5–5 inch là đủ |
 | 2 | GPS NEO-6M (5 Hz, kèm anten patch) | 2 | (a) Gắn flycam → vị trí UAV. (b) Mang theo lính → vị trí lính (`read_soldier_gps()`) | Ra toạ độ sau ~10–30 s có trời; baud 9600, NMEA `$GPRMC` |
 | 3 | ESP32 DevKitC (WROOM-32, WiFi 2,4 GHz) | 1 | Gắn flycam: đọc NMEA từ NEO-6M, broadcast UDP JSON 1 Hz tới laptop | Chỉ flycam cần phát; bên lính đọc theo UART nên không cần thêm |
 | 4 | Adapter USB TTL (CH340 hoặc FTDI) | 1 | Node lính: cầu nối NEO-6M ↔ laptop; nhận `/dev/ttyUSB0` trên Linux | Dùng cho cả test bàn và field |
@@ -40,20 +40,21 @@ Hệ thống gồm 3 node:
 | 9 | Laptop có WiFi | 1 | Chạy HUD + Ollama SLM + `TelemetryFeed` (UDP port 8888) | Đã có |
 | 10 | Cáp USB Type-C / Micro-USB | 1–2 | Nạp firmware và cấp nguồn khi test ESP32 trên bàn | — |
 | 11 | Pin LiPo 1S 3,7 V (500–1000 mAh) + bảng sạc TP4056 + boost MT3608 (5 V) | 1 | **Bắt buộc — chốt 17/12**: nguồn RIÊNG cho node flycam, không chạm nguồn drone | 500 mAh ≈ ~2 h liên tục (tải ~220 mA) ≫ 1 chuyến bay 31 phút; 18650 loại (nặng ~48 g) |
+| 12 | Module la bàn **QMC5883L** (I²C, ~2 g, ~30k) — **HMC5883L thay được** (cùng họ magnetometer 3 trục; hàng bán lẫn dưới tên GY-271) | 1 | **Node UAV (T2) — vào BOM chính, chốt 17/12** (trước đây #14 tùy chọn §2): gửi trường `hdg` trong payload (§5) → geolocation hết phụ thuộc *hướng bay*: hết sai một góc cố định khi người lái xoay nòng độc lập, hết tắt khi UAV đứng yên | Gắn xa dây nguồn/khối kim loại + hiệu chuẩn (calibrate) trước khi bay; nối I²C vào ESP32 (sơ đồ §3) |
 
 ## 2. Tuỳ chọn — cho tương lai (vượt ngoài phạm vi WiFi)
 
 | # | Linh kiện | Số lượng | Mục đích |
 |---|-----------|----------|----------|
-| 12 | Module LoRa SX1276 915 MHz (M5Stack hoặc RFM95) | 2 | Thay UDP khi bay ra ngoài vùng phủ WiFi: flycam ↔ lính trao đổi vị trí trực tiếp, không cần mạng |
-| 13 | Anten LoRa 915 MHz (jack 3,5 mm) | 2 | Kèm mỗi module LoRa ở trên |
-| 14 | Module la bàn **QMC5883L** (I²C, ~2 g, ~30k) | 1 | **Node UAV T2.** NEO-6M chỉ có GPS, không có la bàn → HUD phải suy heading từ *hướng bay* (2 điểm GPS cách nhau ≥ 20 m). Hướng bay ≠ hướng camera: người lái xoay nòng độc lập thì geolocation sai một góc cố định, UAV đứng yên thì geolocation tắt. Có la bàn → gửi trường `hdg` trong payload (§5) → hết phụ thuộc hướng bay |
+| 13 | Module LoRa SX1276 915 MHz (M5Stack hoặc RFM95) | 2 | Thay UDP khi bay ra ngoài vùng phủ WiFi: flycam ↔ lính trao đổi vị trí trực tiếp, không cần mạng |
+| 14 | Anten LoRa 915 MHz (jack 3,5 mm) | 2 | Kèm mỗi module LoRa ở trên |
 
 > Khi cần LoRa, `TelemetryFeed` giữ nguyên — chỉ thêm tầng nhận LoRa rồi đổ dữ liệu vào cùng dict `_latest`.
 
-> **Ưu tiên khi chỉ đặt được một món cho node UAV:** #14 rẻ và nhẹ nhất bảng, nhưng là mục
-> duy nhất đóng lại một **giới hạn chức năng** — các mục còn lại chỉ mở rộng tầm/jitter.
-> Đã chốt 07/12: chấp nhận giới hạn heading, thêm la bàn nếu còn kịp đặt.
+> **Ưu tiên khi chỉ đặt được một món cho node UAV:** la bàn (#12) — rẻ, nhẹ (~2 g) và là
+> mục duy nhất đóng lại một **giới hạn chức năng**; LoRa chỉ mở rộng tầm.
+> **Đã chốt 17/12 (user): la bàn nâng lên BOM chính (§1 #12)** → quyết định 07/12
+> "chấp nhận giới hạn heading" không còn hiệu lực. §2 giờ chỉ còn LoRa (tương lai).
 
 ---
 
@@ -85,6 +86,11 @@ LiPo 1S 3,7 V ──► TP4056 (cổng sạc) ──► MT3608 (boost 5 V)
 NEO-6M TX  ──►  ESP32 GPIO16 (RX2)
 NEO-6M RX  ──►  ESP32 GPIO17 (TX2)
 NEO-6M GND ──►  ESP32 GND
+
+La bàn QMC5883L  SDA ──►  ESP32 GPIO21
+                 SCL ──►  ESP32 GPIO22
+                 VCC ──►  ESP32 3V3   (module thường nhận 3,3–5 V, ~2 mA)
+                 GND ──►  ESP32 GND
 ```
 
 **Ngân sách nguồn (3,3 V):**
@@ -149,14 +155,13 @@ Firmware riêng (Arduino/C++) — **chưa viết**, sẽ viết ngay khi có ESP
    |---|---|---|
    | `lat`/`lon`/`t` | bắt buộc | mất tín hiệu > 5 s → geolocation tắt, rơi về object-height anchor |
    | `alt` | node UAV (baro hoặc GPS) | dùng `--cam-alt` nhập tay; cuối cùng là **30 m nominal** (chưa đo thật). Cao bay sai sẽ nhân khoảng cách của **mọi** mục tiêu cùng một hệ số, nên log `[GEO] ON ... (nguon nominal)` phải được để ý |
-   | `hdg` | node **có la bàn** | UAV tự bay ≥ 20 m trong cửa sổ 10 s để suy heading từ 2 điểm GPS; hoặc `--uav-heading` nhập tay |
+   | `hdg` | node **có la bàn** (#12 — firmware đọc I²C, gửi trực tiếp) | UAV tự bay ≥ 20 m trong cửa sổ 10 s để suy heading từ 2 điểm GPS; hoặc `--uav-heading` nhập tay |
 
-   > **Ghi chú cho cấu hình T2 (ESP32 + NEO-6M):** NEO-6M chỉ có GPS, **không có la bàn**,
-   > nên `hdg` sẽ không bao giờ được gửi. HUD phải lấy heading từ **hướng bay** (2 điểm GPS
-   > cách nhau ≥ 20 m). Đây là hướng UAV *bay*, không phải hướng *camera nhắm* — nếu người
-   > lái xoay máy quay độc lập với hướng bay thì geolocation sai một góc cố định; khi đó
-   > nhập `--uav-heading`. Muốn hết phụ thuộc, thêm la bàn **QMC5883L** (mục #14 ở §2)
-   > rồi gửi `hdg`, hoặc nhận `hdg` từ DJI Fly.
+   > **Ghi chú cho cấu hình T2 (ESP32 + NEO-6M + la bàn #12):** la bàn đã vào BOM chính
+   > (chốt 17/12) → firmware đọc heading qua I²C (sơ đồ §3) và gửi `hdg`, geolocation
+   > hết phụ thuộc hướng bay. **Fallback khi chưa lắp la bàn:** heading từ **hướng bay**
+   > (2 điểm GPS cách nhau ≥ 20 m) — là hướng UAV *bay*, không phải hướng *camera nhắm*;
+   > người lái xoay máy quay độc lập với hướng bay thì nhập `--uav-heading`.
 
 3. **Gán IP tĩnh cho laptop** (DHCP reservation trong router) để ESP32 không mất liên kết khi IP đổi.
 4. Nếu GPS chưa fix (trường `GPRMC` = `V`/`N`): **không gửi**, tránh phủ vị trí cũ bằng dữ liệu rác.
@@ -180,6 +185,7 @@ Firmware riêng (Arduino/C++) — **chưa viết**, sẽ viết ngay khi có ESP
 | ESP32 DevKitC | 100k – 150k |
 | USB TTL CH340 | 30k – 50k |
 | LM2596 + tụ + dây + breadboard | 100k – 150k |
+| La bàn QMC5883L/HMC5883L | 25k – 35k |
 | Pin LiPo 1S + TP4056 + MT3608 (bắt buộc) | 60k – 130k |
 | LoRa × 2 + anten (tùy chọn) | 300k – 500k |
-| **Tổng (không gồm flycam/laptop)** | **~1,1 – 1,6 triệu VND** |
+| **Tổng (không gồm flycam/laptop)** | **~1,15 – 1,65 triệu VND** |

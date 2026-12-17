@@ -49,9 +49,11 @@ Mini 2" — nay được xác nhận một phần.
 
 - Mất node `uav` → `--geo` OFF: khoảng cách = pixel-scale hộp bao (bài học tobrazky hộp
   to 1,8 lần), alt NOMINAL 30m, heading → anchor.
-- **ESP32+NEO-6M**: GPS + alt thật → `--geo` ON. Không có hdg/pitch → heading = từ chuyển
-  động (1Hz OK sau fix dedupe 15/12), pitch = NOMINAL −30 (wiring `pitch` vào
-  `build_uav_pose` vẫn còn nợ — không đổi).
+- **ESP32+NEO-6M**: GPS + alt thật → `--geo` ON. **Cập nhật trưa 17/12:** la bàn
+  QMC5883L/HMC5883L ×1 được user chốt nâng lên **BOM chính** (`hardware-bom.md` §1 #12)
+  → firmware ESP32 gửi được `hdg` (I²C) → heading-from-movement (fix dedupe 15/12) chỉ
+  còn là fallback. Pitch vẫn NOMINAL −30 (wiring `pitch` vào `build_uav_pose` còn nợ —
+  không đổi).
 - Hệ quả T2 đã nhận từ 04/12: +25g → Mini 2 >250g → **phải đăng ký bay** (user lo).
 
 ## Thứ tự làm
