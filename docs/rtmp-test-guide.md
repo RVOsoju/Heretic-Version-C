@@ -8,15 +8,15 @@
 
 ## Tiêu chí thành công
 
-| # | Check | Expect |
-|---|-------|--------|
-| 1 | Console MediaMTX | current `... is publishing to "live/stream"` khi DJI Fly bấm start |
-| 2 | Video trên HUD | lên hình, **sạch, không UI DJI Fly** (điểm cộng của RTMP so với AirPlay) |
-| 3 | `[FPS]` trong log | median **≥15** (AC8; tham khảo: FP16 đo 17/12 = median 30,3) |
-| 4 | `[MODE]` | `FULL` khi video sống |
-| 5 | Độ trễ | ~1–2,5 s (chậm hơn AirPlay ~0,4–0,7 s — **đúng thiết kế, không phải bug**) |
-| 6 | Recording | file `.fmp4` xuất hiện trong `recordings/` (nếu bật `record: yes`) |
-| 7 | Cắt link | stop stream DJI Fly → trong ~5 s HUD freeze frame cuối + banner **MAT LIEN KET** + `[MODE] FULL -> POS-ONLY`; bật lại → `FULL` |
+| # | Check               | Expect                                                                                                                                        |
+| - | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 | Console MediaMTX    | current `... is publishing to "live/stream"` khi DJI Fly bấm start                                                                         |
+| 2 | Video trên HUD     | lên hình, **sạch, không UI DJI Fly** (điểm cộng của RTMP so với AirPlay)                                                       |
+| 3 | `[FPS]` trong log | median **≥15** (AC8; tham khảo: FP16 đo 17/12 = median 30,3)                                                                         |
+| 4 | `[MODE]`          | `FULL` khi video sống                                                                                                                      |
+| 5 | Độ trễ           | ~1–2,5 s (chậm hơn AirPlay ~0,4–0,7 s — **đúng thiết kế, không phải bug**)                                                   |
+| 6 | Recording           | file `.fmp4` xuất hiện trong `recordings/` (nếu bật `record: yes`)                                                                  |
+| 7 | Cắt link           | stop stream DJI Fly → trong ~5 s HUD freeze frame cuối + banner **MAT LIEN KET** + `[MODE] FULL -> POS-ONLY`; bật lại → `FULL` |
 
 ## Chuẩn bị (~5 phút, làm trước khi bật drone)
 
@@ -82,14 +82,14 @@ thư mục chạy mediamtx → mở bằng VLC nghe nhìn được = OK.
 
 ## Lỗi — xử trí
 
-| Triệu chứng | Nguyên nhân / cách xử |
-|---|---|
-| DJI Fly báo không kết nối được RTMP | `mediamtx.exe` chưa chạy / firewall chặn :1935 / sai IP → check lại IP bước 1 + bấm Allow |
-| DJI Fly báo cần internet | Tắt Wi-Fi Assist (§7.2) hoặc thử IP LAN của router; custom RTMP LAN thường vẫn chạy (~85%) |
-| MediaMTX connected nhưng HUD đen | Sai URL → đúng `rtmp://127.0.0.1:1935/live/stream`; kill HUD chạy lại. Vẫn đen → fallback `--source window` (UxPlay) + báo lại để debug codec |
-| Video giật/lag từng nhịp | OcuSync rơi xuống 2.4 GHz tranh phổ với hotspot → ép 5,8 GHz trong DJI Fly (§7.1) |
-| Mobile hotspot không bật được | Adapter Wi-Fi không cho hostmode → dùng router cũ phát SSID `heretic` (WPA2) thay thế, IP = LAN của laptop |
-| `[FPS]` < 15 | Quên `--fp16`; mở Task Manager check GPU. Số tham chiếu: FP16 median 30,3 @1280 |
+| Triệu chứng                              | Nguyên nhân / cách xử                                                                                                                                     |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DJI Fly báo không kết nối được RTMP | `mediamtx.exe` chưa chạy / firewall chặn :1935 / sai IP → check lại IP bước 1 + bấm Allow                                                           |
+| DJI Fly báo cần internet                 | Tắt Wi-Fi Assist (§7.2) hoặc thử IP LAN của router; custom RTMP LAN thường vẫn chạy (~85%)                                                           |
+| MediaMTX connected nhưng HUD đen         | Sai URL → đúng `rtmp://127.0.0.1:1935/live/stream`; kill HUD chạy lại. Vẫn đen → fallback `--source window` (UxPlay) + báo lại để debug codec |
+| Video giật/lag từng nhịp                | OcuSync rơi xuống 2.4 GHz tranh phổ với hotspot → ép 5,8 GHz trong DJI Fly (§7.1)                                                                      |
+| Mobile hotspot không bật được         | Adapter Wi-Fi không cho hostmode → dùng router cũ phát SSID `heretic` (WPA2) thay thế, IP = LAN của laptop                                           |
+| `[FPS]` < 15                             | Quên `--fp16`; mở Task Manager check GPU. Số tham chiếu: FP16 median 30,3 @1280                                                                         |
 
 ## Báo kết quả
 
