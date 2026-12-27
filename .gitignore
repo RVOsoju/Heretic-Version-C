@@ -1,6 +1,11 @@
 # Local Claude Code guidance — kept out of the personal remote
 CLAUDE.md
 
+# MediaMTX local runtime artifacts (recordings + auto-generated TLS certs)
+mediamtx/**/recordings/
+mediamtx/**/auto.crt
+mediamtx/**/auto.key
+
 __pycache__/
 *.pyc
 .venv/

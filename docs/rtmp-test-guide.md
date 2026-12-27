@@ -97,6 +97,12 @@ Gửi lại: (1) median `[FPS]` vài dòng log, (2) độ trễ thực tế ~bao
 (3) recording OK/không, (4) cảm nhận chất lượng detection (box có dính mục tiêu
 không — đây là số sơ bộ, đo chính thức ở chuyến bay B1).
 
+## Kết quả test (28/12/2026)
+
+**PASS 7/7** — chi tiết + số liệu: `plans/reports/tester-261228-0120-rtmp-e2e-test-result.md`.
+Lưu ý: cần auto-reconnect cho nguồn RTMP trong `tactical_video_source.py` (FFmpeg/OpenCV
+không tự nối lại → HUD kẹt POS-ONLY khi DJI Fly start lại stream) — đã sửa và test.
+
 ## Tiếp theo (sau khi RTMP ✓)
 
 1. **Bay B1**: đo FOV ngang + alt + gimbal pitch (30 m, 2 marker cách 10 m) +

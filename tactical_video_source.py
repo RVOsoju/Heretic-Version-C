@@ -23,9 +23,21 @@ KINDS = ("webcam", "rtsp", "uvc", "file", "window")
 class Cv2Source:
     """cv2.VideoCapture — webcam/rtsp/uvc/file."""
 
+    # Nguon song (rtsp/rtmp): khi mat stream (DJI Fly stop / rot Wi-Fi),
+    # FFmpeg khong tu reconnect → thu mo lai dinh ky de HUD ve FULL.
+    RTSP_RECONNECT_AFTER_S = 0.3
+    RTSP_RECONNECT_INTERVAL_S = 1.0
+    RTSP_OPEN_TIMEOUT_MS = 10000
+    RTSP_READ_TIMEOUT_MS = 4000
+
     def __init__(self, kind, url, width=None, height=None):
+        self.kind = kind
+        self.url = url
+        self._fail_since = None
+        self._last_reconnect = 0.0
+        self._released = False
         if kind == "rtsp":
-            cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
+            cap = self._open_rtsp()
             # buffer 1 khung: luon lay khung moi nhat, tan delay gom buffer
             cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         elif kind == "webcam":
@@ -39,13 +51,49 @@ class Cv2Source:
             raise RuntimeError(f"video source '{kind}' '{url}' khong mo duoc")
         self.cap = cap
 
+    def _open_rtsp(self):
+        params = [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, self.RTSP_OPEN_TIMEOUT_MS,
+                  cv2.CAP_PROP_READ_TIMEOUT_MSEC, self.RTSP_READ_TIMEOUT_MS]
+        return cv2.VideoCapture(self.url, cv2.CAP_FFMPEG, params)
+
     def read(self):
-        return self.cap.read()
+        ok, frame = self.cap.read()
+        if ok:
+            self._fail_since = None
+            return ok, frame
+        if self.kind != "rtsp":
+            return ok, frame
+        now = time.time()
+        if self._fail_since is None:
+            self._fail_since = now
+        if (now - self._fail_since < self.RTSP_RECONNECT_AFTER_S
+                or now - self._last_reconnect < self.RTSP_RECONNECT_INTERVAL_S):
+            return ok, frame
+        self._last_reconnect = now
+        try:
+            self.cap.release()
+        except Exception:
+            pass
+        cap = self._open_rtsp()
+        if cap.isOpened():
+            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            self.cap = cap
+            ok, frame = self.cap.read()
+            if ok:
+                self._fail_since = None
+            return ok, frame
+        self.cap = cap  # chua co publisher → giu object de read() tra False, thu lai sau
+        return ok, frame
 
     def isOpened(self):
+        # Nguon song: HUD phai o lai (freeze POS-ONLY) cho toi khi stream tro lai,
+        # khong thoat vong lap chi vi capture tam thoi mat ket noi.
+        if self.kind == "rtsp" and not self._released:
+            return True
         return self.cap.isOpened()
 
     def release(self):
+        self._released = True
         self.cap.release()
 
 
