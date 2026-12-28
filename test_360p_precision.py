@@ -19,6 +19,8 @@ import cv2
 import numpy as np
 from ultralytics import YOLO
 
+from test_harness import Harness
+
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 CANVAS_JPG = os.path.join(ASSETS, "bus-720p-canvas.jpg")
 VIDEO_MP4 = os.path.join(ASSETS, "bus-360p.mp4")
@@ -135,14 +137,10 @@ def main():
           f"({N_FRAMES} khung 640×360, yolo26n, conf >= {CONF_MIN})")
     print(f"[B6-360P] Video: {VIDEO_MP4}, canvas: {CANVAS_JPG}")
 
-    ok_p, ok_r = p_all >= P_MIN, r_all >= R_MIN
-    print(f"  [{'PASS' if ok_p else 'FAIL'}] precision tb {p_all:.2f} >= {P_MIN:.2f}")
-    print(f"  [{'PASS' if ok_r else 'FAIL'}] recall tb {r_all:.2f} >= {R_MIN:.2f}")
-    if not (ok_p and ok_r):
-        print("[FAIL] chat luong 360P duoi nguong — kiem tra codec/pan/GT tru khi "
-              "ket luan model xe")
-        sys.exit(1)
-    print("[PASS] toan bo nguong 360P")
+    suite = Harness("test_360p_precision")
+    suite.check(f"precision tb {p_all:.2f} >= {P_MIN:.2f}", p_all >= P_MIN)
+    suite.check(f"recall tb {r_all:.2f} >= {R_MIN:.2f}", r_all >= R_MIN)
+    suite.finish()
 
 
 if __name__ == "__main__":

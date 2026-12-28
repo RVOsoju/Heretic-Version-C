@@ -145,9 +145,11 @@ def is_friendly_by_gps(t, feed, soldier_latlon, radius_m=FRIENDLY_MATCH_M):
 
 
 def _nmea_coord(val, hemi):
-    """NMEA '2102.123' + 'N' -> 21.03538 (so thap phan)."""
-    degrees = float(val[:2])
-    minutes = float(val[2:])
+    """NMEA '2102.123' (DDMM.mmmm) + 'N' -> 21.03538; '10544.000' (DDDMM.mmmm)
+    + 'E' -> 105.7333 (so thap phan)."""
+    dot = val.index('.')
+    degrees = float(val[:dot - 2])
+    minutes = float(val[dot - 2:])
     value = degrees + minutes / 60.0
     if hemi in ("S", "W"):
         value = -value

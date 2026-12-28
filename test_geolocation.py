@@ -13,6 +13,7 @@ from tactical_geolocation import (CameraPose, NOMINAL_ALT_M, NOMINAL_FOV_DEG,
                                   telemetry_from_pixel, uav_heading_deg)
 from tactical_height_anchor import SIM_FOV_DEG, SIM_UAV_ALT_M
 from tactical_telemetry_feed import EARTH_M_PER_DEG_LAT
+from test_harness import Harness
 
 W, H = 1280, 720
 SOLDIER = (21.0333, 105.7333)
@@ -25,12 +26,8 @@ def m_to_latlon(lat0, lon0, dx_east, dy_north):
 
 
 def main():
-    failures = []
-
-    def check(name, cond, detail=""):
-        print(f"  [{'PASS' if cond else 'FAIL'}] {name} {detail}")
-        if not cond:
-            failures.append(name)
+    suite = Harness("test_geolocation")
+    check = suite.check
 
     check("NOMINAL_ALT/FOV == SIM_*", NOMINAL_ALT_M == SIM_UAV_ALT_M and NOMINAL_FOV_DEG == SIM_FOV_DEG)
     check("focal_px(1280, 60) ~ 1108.5", abs(focal_px(W, NOMINAL_FOV_DEG) - 1108.5) < 0.5)
@@ -205,10 +202,7 @@ def main():
     check("heading UAV dung yen (0.5m, dt100s) -> None",
           uav_heading_deg(SOLDIER, 100.0, m_to_latlon(SOLDIER[0], SOLDIER[1], 0.0, 0.5), 200.0) is None)
 
-    if failures:
-        print(f"\n{len(failures)} check THAT BAI: {failures}")
-        sys.exit(1)
-    print("\nTOAN BO CHECK PASS")
+    suite.finish()
 
 
 if __name__ == "__main__":

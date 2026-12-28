@@ -23,6 +23,7 @@ from heretic_phase4_hud import FRAME_HEIGHT, FRAME_WIDTH, make_sim_frame
 from tactical_height_anchor import (SIM_FOV_DEG, SIM_UAV_ALT_M, height_anchor_scale,
                                     sim_frame_scale)
 from tactical_tracker import TrackStore
+from test_harness import Harness
 
 FPS = 30
 N_FRAMES = 150
@@ -122,12 +123,8 @@ def full_track_approach(detections):
 
 
 def main():
-    failures = []
-
-    def check(name, cond, detail=""):
-        print(f"  [{'PASS' if cond else 'FAIL'}] {name} {detail}")
-        if not cond:
-            failures.append(name)
+    suite = Harness("test_tracking")
+    check = suite.check
 
     scale = sim_frame_scale(FRAME_WIDTH)
 
@@ -178,10 +175,7 @@ def main():
     check("AC2: approach sai < 10% so ground truth", err < 0.10,
           f"(meas={v_meas:.2f} m/s vs gt={v_gt:.2f} m/s, sai {err:.1%})")
 
-    if failures:
-        print(f"\n{len(failures)} check THAT BAI: {failures}")
-        sys.exit(1)
-    print("\nTOAN BO CHECK PASS")
+    suite.finish()
 
 
 if __name__ == "__main__":

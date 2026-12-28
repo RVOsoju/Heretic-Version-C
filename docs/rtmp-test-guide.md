@@ -103,6 +103,14 @@ không — đây là số sơ bộ, đo chính thức ở chuyến bay B1).
 Lưu ý: cần auto-reconnect cho nguồn RTMP trong `tactical_video_source.py` (FFmpeg/OpenCV
 không tự nối lại → HUD kẹt POS-ONLY khi DJI Fly start lại stream) — đã sửa và test.
 
+## Control Panel (thay terminal, từ 28/12)
+
+`rtmp_control_panel.py` (Tkinter) gom 3 việc trên thành 1 app: tab **1. MediaMTX**
+(bật/tắt `mediamtx.exe`), tab **2. DJI Fly** (nhập IP → sinh URL `rtmp://IP:1935/live/stream`
+copy-paste), tab **3. HUD** (chọn URL pull + cờ `--fp16`/`--geo`/`--cam-*`, parse stdout
+`[FPS]`/`[MODE]`/`[GEO]` → FPS median/min/max tự đo), tab **4. Probe** (đo FPS/res/bitrate
+thô qua `Cv2Source`, không cần YOLO). Chạy: `python rtmp_control_panel.py`.
+
 ## Tiếp theo (sau khi RTMP ✓)
 
 1. **Bay B1**: đo FOV ngang + alt + gimbal pitch (30 m, 2 marker cách 10 m) +

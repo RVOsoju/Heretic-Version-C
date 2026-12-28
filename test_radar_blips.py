@@ -24,6 +24,7 @@ from tactical_radar_blips import (AFTERGLOW_S, BEARING_ANGLE, EMA_TAU_S, STALE_L
                                   STATE_FADING, STATE_LIVE, BlipStore, blips_from_legacy,
                                   enemy_blips, frame_blips, polar_to_enu)
 from tactical_slm import DANGEROUS_TARGETS
+from test_harness import Harness
 
 W, H = 1280, 720
 S = MINIMAP_SIZE
@@ -95,13 +96,9 @@ def settle(fps, seconds):
 
 
 def main():
-    fails = []
+    suite = Harness("test_radar_blips")
+    check = suite.check
     rng = random.Random(20261207)
-
-    def check(name, cond, detail=""):
-        print(f"  [{'PASS' if cond else 'FAIL'}] {name} {detail}")
-        if not cond:
-            fails.append(name)
 
     # --- EMA: snap lan dau, sau do theo thoi gian chu khong theo so khung ---
     st = BlipStore()
@@ -363,10 +360,7 @@ def main():
     check("blip dong doi fading co pixel gan BLUE_DIM (khac mau live)", dim_blue > 5,
           f"({dim_blue} px)")
 
-    if fails:
-        print(f"\n{len(fails)} check THAT BAI: {fails}")
-        sys.exit(1)
-    print("\nTOAN BO CHECK PASS")
+    suite.finish()
 
 
 if __name__ == "__main__":

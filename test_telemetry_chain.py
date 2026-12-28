@@ -22,6 +22,7 @@ from tactical_targets import (build_uav_pose, enemies_payload,
                               minimap_units_from_feed)
 from tactical_telemetry_feed import (EARTH_M_PER_DEG_LAT, TelemetryFeed,
                                      is_friendly_by_gps)
+from test_harness import Harness
 
 TEST_PORT = 8899  # tranh xung dot port 8888 san xuat
 SOLDIER = (21.0333, 105.7333)
@@ -33,12 +34,8 @@ def send_pos(sock, nid, lat, lon):
 
 
 def main():
-    failures = []
-
-    def check(name, cond, detail=""):
-        print(f"  [{'PASS' if cond else 'FAIL'}] {name} {detail}")
-        if not cond:
-            failures.append(name)
+    suite = Harness("test_telemetry_chain")
+    check = suite.check
 
     feed = TelemetryFeed(port=TEST_PORT, host="127.0.0.1").start()
     time.sleep(0.3)
@@ -188,10 +185,7 @@ def main():
     tx.close()
     feed.stop()
 
-    if failures:
-        print(f"\n{len(failures)} check THAT BAI: {failures}")
-        sys.exit(1)
-    print("\nTOAN BO CHECK PASS")
+    suite.finish()
 
 
 if __name__ == "__main__":

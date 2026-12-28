@@ -32,6 +32,7 @@ import numpy as np
 from tactical_telemetry_feed import (EARTH_M_PER_DEG_LAT, STALE_AFTER_S,
                                      TELEMETRY_PORT)
 from udp_position_sender import PositionSim
+from test_harness import Harness
 
 VIDEO_FRAMES = 30
 VIDEO_FPS = 10            # ~3s video
@@ -90,12 +91,8 @@ class HudLog:
 
 
 def main():
-    failures = []
-
-    def check(name, cond, detail=""):
-        print(f"  [{'PASS' if cond else 'FAIL'}] {name} {detail}")
-        if not cond:
-            failures.append(name)
+    suite = Harness("test_degradation_modes")
+    check = suite.check
 
     tmp = tempfile.mkdtemp(prefix="degrad_modes_")
     video = make_test_video(os.path.join(tmp, "src"))
@@ -168,14 +165,11 @@ def main():
             hud.kill()
         err = hud.stderr.read()
         shutil.rmtree(tmp, ignore_errors=True)
-        if failures and err.strip():
+        if suite.failed and err.strip():
             print("\n--- stderr HUD (500 chuoi cuoi) ---")
             print(err.strip()[-500:])
 
-    if failures:
-        print(f"\n{len(failures)} check THAT BAI: {failures}")
-        sys.exit(1)
-    print("\nTOAN BO CHECK PASS — FULL -> POS-ONLY -> LOCAL, khong crash")
+    suite.finish()
 
 
 if __name__ == "__main__":

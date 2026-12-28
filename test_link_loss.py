@@ -17,6 +17,7 @@ import time
 from tactical_telemetry_feed import (EARTH_M_PER_DEG_LAT, STALE_AFTER_S,
                                      TelemetryFeed, flat_dist_m)
 from udp_position_sender import PositionSim
+from test_harness import Harness
 
 TEST_PORT = 8898  # tranh xung port 8888 san xuat (8899 da cho test_telemetry_chain)
 SOLDIER = (21.0333, 105.7333)
@@ -29,12 +30,8 @@ def send(tx, lat, lon, port=TEST_PORT):
 
 
 def main():
-    failures = []
-
-    def check(name, cond, detail=""):
-        print(f"  [{'PASS' if cond else 'FAIL'}] {name} {detail}")
-        if not cond:
-            failures.append(name)
+    suite = Harness("test_link_loss")
+    check = suite.check
 
     feed = TelemetryFeed(port=TEST_PORT, host="127.0.0.1").start()
     time.sleep(0.3)
@@ -97,10 +94,7 @@ def main():
     tx.close()
     feed.stop()
 
-    if failures:
-        print(f"\n{len(failures)} check THAT BAI: {failures}")
-        sys.exit(1)
-    print("\nTOAN BO CHECK PASS")
+    suite.finish()
 
 
 if __name__ == "__main__":
