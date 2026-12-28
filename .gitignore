@@ -29,3 +29,6 @@ assets/*.zip
 # the DJI App Key is injected by CI and the generated Info.plist is ignored,
 # so nothing secret ever lands here).
 msdk-ios-app/
+
+# Local Mokxi CLI, auth config, and pulled simulation projects
+/.mokxi/
