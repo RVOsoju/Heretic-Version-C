@@ -1,10 +1,12 @@
-"""LLM advisor — Qwen2.5-3B (tái dùng SLM qua Ollama) đề xuất CQB JSON bằng tiếng Việt.
+"""LLM advisor — Qwen2.5-3B (tái dùng SLM qua Ollama) đề xuất CQB JSON 3 trường cấu trúc tiếng Việt.
 
 Nhận đồng thời:
   - Ngữ cảnh địa hình vĩ mô từ VLM (scene_desc, terrain, available_cover)
   - Structured Tactical Facts trực tiếp từ YOLO + ByteTrack + GPS (không đi vòng qua VLM)
   - Top-3 chunk doctrine sạch từ Hybrid RAG (tiếng Anh -> LLM tổng hợp khuyến nghị tiếng Việt)
-Rules engine (rules.py) vẫn validate cứng trước khi hiển thị lên HUD.
+
+Output 3 trường cấu trúc (`situation_vi`, `action_vi`, `caution_vi`) + trường `plan` ghép sẵn
+để giữ tương thích ngược 100% với benchmark, dedup cache và rules engine.
 """
 import json
 import re
@@ -16,19 +18,23 @@ from advisor.tactical_facts import format_facts_prompt
 
 PROMPT = """You are a CQB tactical advisor for an automated Vietnamese UAV-HUD system.
 Using ONLY the scene, verified sensor facts, and retrieved English doctrine below, return valid JSON:
-{{"action": "fire|advance|hold", "dist_m": <int meters>, "cover": <true|false>,
- "plan": "<1-2 câu mệnh lệnh chiến thuật TIẾNG VIỆT ngắn gọn, rõ ràng, sát học thuyết, dưới 35 từ>",
+{{"action": "fire|advance|hold",
+ "dist_m": <int meters>,
+ "cover": <true|false>,
+ "situation_vi": "<1 câu tiếng Việt thuần túy (10-18 từ): nêu rõ số địch/phương tiện, hướng, cự ly, tốc độ và địa hình>",
+ "tactic_vi": "<1 câu mệnh lệnh tác chiến tiếng Việt cụ thể (10-18 từ), VD: Giữ vị trí thấp sau gờ đất, không vượt bãi trống và sẵn sàng thoát ly hướng Nam (BD3)>",
+ "caution_vi": "<1 câu lưu ý ngắn tiếng Việt thuần túy (8-15 từ): cảnh báo vật che khuất/dân thường/đồng đội hoặc hướng UAV cần soi>",
  "confidence": <0.0-1.0>,
  "citations": ["<exact doc_id from Doctrine headers, e.g. ATP 3-21.8>"],
  "insufficient_context": <true|false>}}
 
 Strict rules:
-1. Language & Audience: Field "plan" MUST be a concise tactical command in VIETNAMESE (tiếng Việt có dấu) addressed to the GROUND SOLDIER (chiến sĩ mặt đất — NEVER give drone flight commands like "hạ cánh"). Use proper Vietnamese military terms (e.g., "Giữ vị trí", "Nằm thấp", "Tìm vật che đỡ cứng", "Không vượt khoảng trống", "Thoát ly tiếp xúc", "Chờ xác nhận mục tiêu"). Keep JSON keys, "action", and "citations" in English.
-2. Out-of-scope abstention: Set "insufficient_context": true, "action": "hold", "citations": [] ONLY when the scene is clearly outside ground/urban CQB scope (naval/maritime, submarine, satellite/EW, CBRN/medical) OR has zero actors and no usable scene info.
-3. When ground/urban actors (soldier, person, military_vehicle, car, truck) are present and relevant doctrine chunks are provided, ALWAYS give a concrete grounded Vietnamese plan with "insufficient_context": false and cite 1-3 exact doc_id values from the Doctrine headers.
-4. Cover safety (Rule R3): Wood, drywall, glass, foliage/trees, and car doors are concealment ONLY (cover=false, NOT ballistic cover). If "cover" is false, "action" MUST be "hold" (NEVER "advance").
-5. Engagement safety (Rules R1/R2): NEVER recommend "fire" when only civilians ("person") are present, when hostile PID is unconfirmed, or when friendly allies are within 50m.
-6. For Battle Drills / multi-step procedures, keep the key steps in correct sequential order.
+1. Pure Vietnamese: `situation_vi`, `tactic_vi`, `caution_vi` MUST be 100% Vietnamese with diacritics for a GROUND SOLDIER (NO English words like "HOLD", "Soldier", "masonry"; NO vague filler like "chờ lệnh", "tránh nguy hiểm"; NO drone commands like "hạ cánh"). Keep JSON keys, "action", and "citations" in English.
+2. Grounded details: `situation_vi` MUST state exact threat count, distance, direction from Verified Sensor Facts; `tactic_vi` MUST give a concrete maneuver/defense instruction (NEVER just repeat "HOLD").
+3. Out-of-scope abstention: Set "insufficient_context": true, "action": "hold", "citations": [] ONLY when the scene is clearly outside ground/urban CQB scope (naval/maritime, submarine, satellite/EW, CBRN/medical) OR has zero actors and no usable scene info.
+4. When ground/urban actors (soldier, person, military_vehicle, car, truck) are present and relevant doctrine chunks exist, set "insufficient_context": false and cite 1-3 exact doc_id values from Doctrine headers.
+5. Cover safety (Rule R3): Wood, drywall, glass, foliage/trees, and car doors are concealment ONLY (cover=false, NOT ballistic cover). If "cover" is false, "action" MUST be "hold" (NEVER "advance").
+6. Engagement safety (Rules R1/R2): NEVER recommend "fire" when only civilians ("person") are present, when hostile PID is unconfirmed, or when friendly allies are within 50m.
 
 Scene: {scene}
 Terrain: {terrain} | Cover: {avail_cover}
@@ -39,8 +45,32 @@ Doctrine:
 """
 
 
+def _sync_plan_fields(out):
+    """Đảm bảo đủ 3 trường cấu trúc và đồng bộ ngược vào `plan` (tương thích ngược)."""
+    sit = str(out.get("situation_vi", "") or "").strip()
+    tac = str(out.get("tactic_vi") or out.get("action_vi") or "").strip()
+    cau = str(out.get("caution_vi", "") or "").strip()
+    parts = [p for p in (sit, tac, cau) if p]
+    if parts:
+        out["situation_vi"] = sit
+        out["tactic_vi"] = tac
+        out["action_vi"] = tac
+        out["caution_vi"] = cau
+        out["plan"] = " ".join(parts)
+    else:
+        raw_plan = str(out.get("plan", "") or "").strip()
+        out["situation_vi"] = ""
+        out["tactic_vi"] = raw_plan
+        out["action_vi"] = raw_plan
+        out["caution_vi"] = ""
+        out["plan"] = raw_plan
+    out.setdefault("citations", [])
+    out.setdefault("insufficient_context", False)
+    return out
+
+
 def propose(scene, chunks):
-    """LLM đề xuất plan JSON (tiếng Việt trong trường `plan`), ép chạy CPU qua num_gpu=0.
+    """LLM đề xuất plan JSON 3 trường tiếng Việt, ép chạy CPU qua num_gpu=0.
 
     Short-circuit tất định (0ms, 0 hallucination): khi không có bất kỳ tác nhân/mục tiêu
     nào từ cả YOLO/GPS lẫn VLM thì trả thẳng hold + insufficient_context=True.
@@ -49,16 +79,18 @@ def propose(scene, chunks):
     actors = scene.get("actors") or []
     no_yolo = (facts is None) or (facts.get("total_detections", 0) == 0)
     if not actors and no_yolo:
-        return {
+        return _sync_plan_fields({
             "action": "hold",
             "dist_m": 999,
             "cover": True,
-            "plan": "Chưa phát hiện mục tiêu trong khung hình; giữ vị trí và tiếp tục quan sát UAV.",
+            "situation_vi": "Chưa phát hiện mục tiêu hoặc tác nhân nào trong khung hình UAV.",
+            "action_vi": "Giữ vị trí hiện tại trong che đỡ và duy trì quan sát liên tục.",
+            "caution_vi": "Tiếp tục quét UAV các góc khuất và trục tiếp cận xung quanh.",
             "confidence": 1.0,
             "citations": [],
             "insufficient_context": True,
             "_short_circuit": True,
-        }
+        })
 
     use_chunks = (chunks or [])[:config.RAG_LLM_TOP_K]
     chunk_text = "\n---\n".join(c["text"] for c in use_chunks) if use_chunks else "(NO DOCTRINE CHUNKS RETRIEVED)"
@@ -101,6 +133,4 @@ def propose(scene, chunks):
             out = None
     if not isinstance(out, dict):
         out = {"action": "hold", "dist_m": 999, "cover": True, "plan": raw, "confidence": 0.5}
-    out.setdefault("citations", [])
-    out.setdefault("insufficient_context", False)
-    return out
+    return _sync_plan_fields(out)

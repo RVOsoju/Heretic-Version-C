@@ -1,4 +1,4 @@
-"""HUD tab 'CỐ VẤN CQB' — vẽ đề xuất tiếng Việt có dấu (PIL) góc phải, dưới minimap."""
+"""HUD tab 'CỐ VẤN CQB' — vẽ đề xuất 3 dòng cấu trúc tiếng Việt có dấu (PIL) dưới minimap."""
 import os
 import textwrap
 
@@ -19,6 +19,9 @@ TERRAIN_VI = {
     "alley": "Hẻm nhỏ",
     "building_exterior": "Ngoại vi nhà",
     "open_field": "Bãi trống",
+    "trench_field": "Chiến hào",
+    "wooded_line": "Rặng cây",
+    "road_railway": "Đường / Đường ray",
     "indoor_corridor": "Hành lang",
     "unknown": "Chưa rõ địa hình",
 }
@@ -49,7 +52,7 @@ def _load_fonts():
         if reg_path:
             _FONTS = (
                 ImageFont.truetype(bold_path, 15),
-                ImageFont.truetype(reg_path, 14),
+                ImageFont.truetype(reg_path, 13),
                 ImageFont.truetype(reg_path, 12),
             )
             return _FONTS
@@ -59,8 +62,64 @@ def _load_fonts():
     return _FONTS
 
 
+def _strip_redundant_prefix(text):
+    for p in ("Tình huống:", "Hành động:", "Lưu ý:", "Cảnh báo:", "Cảnh báo :"):
+        if text.lower().startswith(p.lower()):
+            return text[len(p):].strip()
+    return text
+
+
+def _wrap_by_pixels(text, font, max_px, max_lines=2):
+    """Wrap văn bản theo đúng bề rộng pixel thực của font TrueType (không thừa khoảng trống)."""
+    words = text.split()
+    if not words:
+        return []
+    lines, cur = [], words[0]
+    for w in words[1:]:
+        cand = cur + " " + w
+        if font.getlength(cand) <= max_px:
+            cur = cand
+        else:
+            lines.append(cur)
+            cur = w
+            if len(lines) >= max_lines:
+                break
+    else:
+        lines.append(cur)
+    return lines[:max_lines]
+
+
+def _build_structured_lines(plan, font=None, max_px=380):
+    """Tạo danh sách (text, rgb_color) cho 3 mục Tình huống / Hành động / Lưu ý."""
+    sit = _strip_redundant_prefix(str(plan.get("situation_vi", "") or "").strip())
+    tac = _strip_redundant_prefix(str(plan.get("tactic_vi") or plan.get("action_vi") or "").strip())
+    cau = _strip_redundant_prefix(str(plan.get("caution_vi", "") or "").strip())
+
+    def _wrap(s, max_lines=2):
+        if font is not None:
+            return _wrap_by_pixels(s, font, max_px, max_lines=max_lines)
+        return textwrap.wrap(s, width=52)[:max_lines]
+
+    rows = []
+    if sit or tac or cau:
+        sections = [
+            ("Tình huống: ", sit, (215, 225, 215)),
+            ("Hành động: ", tac, (255, 255, 255)),
+            ("Lưu ý: ", cau, (255, 220, 120)),
+        ]
+        for prefix, body, color in sections:
+            if not body:
+                continue
+            for ln in _wrap(prefix + body, max_lines=2):
+                rows.append((ln, color))
+    else:
+        for ln in (_wrap(str(plan.get("plan", "")).strip(), max_lines=3) or ["—"]):
+            rows.append((ln, (240, 245, 240)))
+    return rows
+
+
 def draw_advisor_panel(frame, plan):
-    """Vẽ hộp CỐ VẤN CQB (tiếng Việt đầy đủ dấu qua Pillow, fallback OpenCV nếu thiếu font)."""
+    """Vẽ hộp CỐ VẤN CQB sát góc phải dưới (wrap đúng pixel font, ôm sát chữ, không hiện nguồn)."""
     if not plan:
         return frame
 
@@ -71,53 +130,58 @@ def draw_advisor_panel(frame, plan):
     dist_str = f"{dist}m" if dist not in (None, 999, "?") else "—"
     terr_vi = TERRAIN_VI.get(str(plan.get("_terrain", "unknown")).lower(), "")
     cover_vi = "Có che đỡ" if plan.get("cover") else "Không che đỡ"
-    cites = ", ".join(str(c) for c in (plan.get("citations") or [])[:3])
     rules_fail = plan.get("_rules") or []
 
-    plan_lines = textwrap.wrap(str(plan.get("plan", "")).strip(), width=46)[:3] or ["—"]
+    hdr = f"CỐ VẤN CQB [{'HỢP LỆ' if valid else 'BỊ CHẶN - RULE FAIL'}]"
+    meta_line = f"{act_vi}  |  {dist_str}  |  {cover_vi}" + (f"  |  {terr_vi}" if terr_vi else "")
 
-    panel_w = 430
-    line_h = 20
-    extra_lines = len(plan_lines) + (1 if cites else 0) + len(rules_fail)
-    panel_h = 66 + extra_lines * line_h
-    x0 = max(12, frame.shape[1] - panel_w - 12)
-    y0 = 224
-    x1 = min(frame.shape[1] - 12, x0 + panel_w)
-    y1 = min(frame.shape[0] - 60, y0 + panel_h)
+    fonts = _load_fonts()
+    max_panel_w = min(430, max(300, frame.shape[1] // 2 - 24))
+    pad_x = 12
+    max_text_px = max_panel_w - pad_x * 2
+
+    if fonts:
+        f_bold, f_reg, f_small = fonts
+        body_rows = _build_structured_lines(plan, font=f_reg, max_px=max_text_px)
+        widths = [f_bold.getlength(hdr), f_bold.getlength(meta_line)]
+        widths.extend(f_reg.getlength(ln) for ln, _ in body_rows)
+        widths.extend(f_small.getlength(f"Chặn: {rf}") for rf in rules_fail)
+        panel_w = min(max_panel_w, int(max(widths)) + pad_x * 2 + 4)
+    else:
+        body_rows = _build_structured_lines(plan, font=None)
+        panel_w = max_panel_w
+
+    line_h = 18
+    extra_lines = len(body_rows) + len(rules_fail)
+    panel_h = 58 + extra_lines * line_h
+    margin = 12
+    x1 = frame.shape[1] - margin
+    y1 = frame.shape[0] - margin
+    x0 = max(margin, x1 - panel_w)
+    y0 = max(224, y1 - panel_h)
     if y1 <= y0 + 40:
         return frame
 
-    # Nền tối bán trong suốt + viền trạng thái
     roi = frame[y0:y1, x0:x1]
     overlay = np.full_like(roi, (18, 22, 18))
-    cv2.addWeighted(overlay, 0.78, roi, 0.22, 0, roi)
+    cv2.addWeighted(overlay, 0.76, roi, 0.24, 0, roi)
     border_bgr = (0, 210, 120) if valid else RED
     cv2.rectangle(frame, (x0, y0), (x1, y1), border_bgr, 1)
 
-    fonts = _load_fonts()
     if fonts:
         from PIL import Image, ImageDraw
-        f_bold, f_reg, f_small = fonts
         pil_img = Image.fromarray(cv2.cvtColor(frame[y0:y1, x0:x1], cv2.COLOR_BGR2RGB))
         draw = ImageDraw.Draw(pil_img)
-        hdr = f"CỐ VẤN CQB [{'HỢP LỆ' if valid else 'BỊ CHẶN - RULE FAIL'}]"
         hdr_rgb = (255, 235, 0) if valid else (255, 80, 80)
-        draw.text((10, 8), hdr, font=f_bold, fill=hdr_rgb)
+        draw.text((pad_x, 7), hdr, font=f_bold, fill=hdr_rgb)
+        draw.text((pad_x, 27), meta_line, font=f_bold, fill=(100, 240, 255))
 
-        meta_line = f"{act_vi}  |  {dist_str}  |  {cover_vi}"
-        if terr_vi:
-            meta_line += f"  |  {terr_vi}"
-        draw.text((10, 30), meta_line, font=f_bold, fill=(100, 240, 255))
-
-        yy = 54
-        for ln in plan_lines:
-            draw.text((10, yy), ln, font=f_reg, fill=(240, 245, 240))
-            yy += line_h
-        if cites:
-            draw.text((10, yy + 2), f"Nguồn: {cites}", font=f_small, fill=(150, 215, 160))
+        yy = 49
+        for ln, color in body_rows:
+            draw.text((pad_x, yy), ln, font=f_reg, fill=color)
             yy += line_h
         for rf in rules_fail:
-            draw.text((10, yy + 2), f"Chặn: {rf}", font=f_small, fill=(255, 95, 95))
+            draw.text((pad_x, yy + 2), f"Chặn: {rf}", font=f_small, fill=(255, 95, 95))
             yy += line_h
 
         frame[y0:y1, x0:x1] = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
@@ -125,14 +189,13 @@ def draw_advisor_panel(frame, plan):
 
     # Fallback ASCII khi thiếu Pillow/font TrueType
     put_text(frame, f"CQB ADVISOR [{'VALID' if valid else 'RULE FAIL'}]",
-             (x0 + 10, y0 + 22), YELLOW if valid else RED, 0.55, 2)
-    put_text(frame, f"{act_key.upper()} {dist_str}", (x0 + 10, y0 + 44), (0, 255, 255), 0.5, 1)
-    yy = y0 + 66
-    for ln in plan_lines:
-        ascii_ln = ln.encode("ascii", "ignore").decode("ascii")
-        put_text(frame, ascii_ln, (x0 + 10, yy), (255, 255, 255), 0.45, 1)
-        yy += 18
+             (x0 + 10, y0 + 20), YELLOW if valid else RED, 0.52, 2)
+    put_text(frame, f"{act_key.upper()} {dist_str}", (x0 + 10, y0 + 40), (0, 255, 255), 0.48, 1)
+    yy = y0 + 60
+    for ln, _ in body_rows:
+        put_text(frame, ln.encode("ascii", "ignore").decode("ascii"), (x0 + 10, yy), (255, 255, 255), 0.44, 1)
+        yy += 17
     for rf in rules_fail:
-        put_text(frame, rf.encode("ascii", "ignore").decode("ascii"), (x0 + 10, yy), RED, 0.45, 1)
-        yy += 18
+        put_text(frame, rf.encode("ascii", "ignore").decode("ascii"), (x0 + 10, yy), RED, 0.44, 1)
+        yy += 17
     return frame

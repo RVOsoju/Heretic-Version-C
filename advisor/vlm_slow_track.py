@@ -23,8 +23,8 @@ CIV=civilian, ALLY=friendly GPS, VEH=civilian vehicle). Do NOT guess weapon deta
 room walls that are not visible from the air.
 Describe the visible macro terrain, likely cover/concealment around the marked targets, and
 return ONLY valid JSON:
-{{"terrain": "urban_street|intersection|alley|building_exterior|open_field|indoor_corridor|unknown",
- "available_cover": "concrete_masonry|vehicles_only|foliage_or_wood|open_ground|unknown",
+{{"terrain": "urban_street|intersection|alley|building_exterior|open_field|trench_field|wooded_line|road_railway|indoor_corridor|unknown",
+ "available_cover": "concrete_masonry|earth_trench|vehicles_only|foliage_or_wood|open_ground|unknown",
  "scene_desc": "<1-2 concise factual sentences linking marked targets to terrain and cover>",
  "actors": ["<visible classes>"],
  "actions": ["<moving|static|approaching|taking_cover>"],

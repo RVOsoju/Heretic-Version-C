@@ -14,11 +14,35 @@ Thanh phan HUD:
 """
 
 import math
+import os
 
 import cv2
 import numpy as np
 
 from heretic.tactical_radar_blips import STATE_FADING, blips_from_legacy
+
+_ALERT_FONT = None
+_ALERT_FONT_PATHS = (
+    "C:/Windows/Fonts/segoeuib.ttf",
+    "C:/Windows/Fonts/arialbd.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+)
+
+
+def _get_alert_font():
+    global _ALERT_FONT
+    if _ALERT_FONT is not None:
+        return _ALERT_FONT
+    try:
+        from PIL import ImageFont
+        p = next((fp for fp in _ALERT_FONT_PATHS if os.path.isfile(fp)), None)
+        if p:
+            _ALERT_FONT = ImageFont.truetype(p, 16)
+            return _ALERT_FONT
+    except Exception:
+        pass
+    _ALERT_FONT = False
+    return _ALERT_FONT
 
 # Mau sac BGR
 RED = (0, 0, 255)        # dich
@@ -141,27 +165,51 @@ def draw_minimap(frame, blips, heading_deg=None):
 
 
 def draw_alert_bar(frame, text, blink_on):
-    """Thanh đáy: do chan no khi blink_on (2Hz), do xam khi off. Khong co
-    text -> thanh xanh lá "AN TOAN" on din."""
+    """Hộp cảnh báo thu gọn sát góc trái dưới (không chắn tầm nhìn toàn cảnh & góc phải dưới).
+    Đỏ chớp 2Hz khi có cảnh báo; xanh gọn khi an toàn."""
     h, w = frame.shape[:2]
-    bar_h = 54
-    y0 = h - bar_h
     has_alert = text is not None
+    margin = 12
+    bar_h = 38 if has_alert else 32
 
     if has_alert and blink_on:
-        bg, fg = (120, 0, 0), YELLOW
-        body = text[:90]
+        bg, border, fg_rgb, fg_bgr = (18, 18, 130), (0, 220, 255), (255, 235, 0), YELLOW
+        body = text[:78]
     elif has_alert:
-        bg, fg, body = (35, 15, 15), (0, 120, 120), ""
+        bg, border, fg_rgb, fg_bgr = (15, 15, 45), (0, 90, 140), (140, 140, 90), (0, 120, 120)
+        body = text[:78]
     else:
-        bg, fg = (10, 40, 10), (0, 220, 0)
-        body = "AN TOAN - KHONG CANH BAO"
+        bg, border, fg_rgb, fg_bgr = (12, 42, 14), (0, 175, 60), (90, 235, 110), (0, 220, 0)
+        body = "AN TOÀN - KHÔNG CẢNH BÁO"
 
-    cv2.rectangle(frame, (0, y0), (w, h), bg, -1)
-    cv2.line(frame, (0, y0), (w, y0), (0, 255, 255), 1, cv2.LINE_AA)
+    font = _get_alert_font()
+    max_w = max(240, w // 2 - margin * 2)
+    if font:
+        from PIL import Image, ImageDraw
+        bbox = font.getbbox(body)
+        tw = (bbox[2] - bbox[0]) if body else 180
+        box_w = min(max_w, tw + 24)
+    else:
+        ascii_body = body.encode("ascii", "ignore").decode("ascii") or "AN TOAN"
+        (tw, _), _ = cv2.getTextSize(ascii_body, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 2)
+        box_w = min(max_w, tw + 24)
+
+    x0, y1 = margin, h - margin
+    x1, y0 = min(w - margin, x0 + box_w), max(margin, y1 - bar_h)
+    roi = frame[y0:y1, x0:x1]
+    overlay = np.full_like(roi, bg)
+    cv2.addWeighted(overlay, 0.80, roi, 0.20, 0, roi)
+    cv2.rectangle(frame, (x0, y0), (x1, y1), border, 1, cv2.LINE_AA)
+
     if body:
-        (tw, th), _ = cv2.getTextSize(body, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)
-        put_text(frame, body, ((w - tw) // 2, y0 + bar_h // 2 + th // 2), fg, 0.8, 2)
+        if font:
+            pil_img = Image.fromarray(cv2.cvtColor(frame[y0:y1, x0:x1], cv2.COLOR_BGR2RGB))
+            draw = ImageDraw.Draw(pil_img)
+            ty = max(4, (bar_h - (bbox[3] - bbox[1])) // 2 - 2)
+            draw.text((12, ty), body, font=font, fill=fg_rgb)
+            frame[y0:y1, x0:x1] = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
+        else:
+            put_text(frame, ascii_body, (x0 + 12, y0 + bar_h // 2 + 6), fg_bgr, 0.55, 2)
 
 
 def render_hud(frame, tactical_data, alert_text, now, gps_units=(),
