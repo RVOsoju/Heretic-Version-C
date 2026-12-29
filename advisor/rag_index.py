@@ -1,50 +1,147 @@
-"""Build FAISS index từ corpus CQB/đô thị (user gom: FM 3-06-25, FM 7-20-10...).
-Chunk 512 token, embedding BGE-large, lưu advisor/rag_index.faiss.
+"""Build FAISS index từ corpus CQB/đô thị (advisor/corpus/*.md, *.txt).
+
+Hỗ trợ:
+  - YAML frontmatter metadata: doc_id, title, echelon (individual|fireteam|squad|platoon|all),
+    category (battle_drill|urban_movement|breaching|cover_concealment|evaluation|roe_pid|glossary|playbook),
+    atomic (true -> giữ nguyên 1 chunk duy nhất, không bao giờ cắt đôi Battle Drill).
+  - Chunking theo heading/đoạn (~512 token, overlap ~64 token) cho tài liệu dài.
+  - Lưu advisor/rag_index.faiss + advisor/rag_index.faiss.pkl (chứa text + metadata).
 """
 import os
 import pickle
+import re
 
 import faiss
-import numpy as np
+import yaml
 from sentence_transformers import SentenceTransformer
 
 from advisor import config
 
-CHUNK_TOKENS = 512
+CHUNK_CHARS = 512 * 4   # ~512 token (~4 ký tự/token)
+OVERLAP_CHARS = 64 * 4  # ~64 token overlap để không đứt ngữ cảnh
+
+
+def parse_frontmatter(raw_text):
+    """Tách YAML frontmatter '---\\n...\\n---' khỏi nội dung Markdown."""
+    if raw_text.startswith("---"):
+        parts = raw_text.split("---", 2)
+        if len(parts) == 3:
+            try:
+                meta = yaml.safe_load(parts[1]) or {}
+                if isinstance(meta, dict):
+                    return meta, parts[2].strip()
+            except Exception:
+                pass
+    return {}, raw_text.strip()
 
 
 def load_corpus():
-    """Đọc tất cả .txt/.md trong RAG_CORPUS_DIR -> list {text, source}."""
+    """Đọc tất cả .txt/.md trong RAG_CORPUS_DIR -> list {text, source, meta}."""
     docs = []
+    if not os.path.isdir(config.RAG_CORPUS_DIR):
+        return docs
     for root, _, files in os.walk(config.RAG_CORPUS_DIR):
-        for f in files:
-            if f.endswith((".txt", ".md")):
-                with open(os.path.join(root, f), encoding="utf-8", errors="ignore") as fh:
-                    docs.append({"text": fh.read(), "source": os.path.relpath(os.path.join(root, f), config.RAG_CORPUS_DIR)})
+        for f in sorted(files):
+            if not f.endswith((".txt", ".md")):
+                continue
+            full_path = os.path.join(root, f)
+            rel_path = os.path.relpath(full_path, config.RAG_CORPUS_DIR).replace("\\", "/")
+            with open(full_path, encoding="utf-8", errors="ignore") as fh:
+                meta, body = parse_frontmatter(fh.read())
+            if not body:
+                continue
+            docs.append({
+                "text": body,
+                "source": rel_path,
+                "doc_id": str(meta.get("doc_id", os.path.splitext(f)[0])),
+                "title": str(meta.get("title", os.path.splitext(f)[0])),
+                "echelon": str(meta.get("echelon", "all")).lower(),
+                "category": str(meta.get("category", "general")).lower(),
+                "atomic": bool(meta.get("atomic", False)),
+            })
     return docs
 
 
-def chunk_docs(docs, size=CHUNK_TOKENS):
-    """Chunk ~512 token (~4 ký tự/token), giữ nguyên source."""
+def _split_sections(text):
+    """Tách Markdown theo heading cấp 2 (## ) để giữ trọn ý theo mục."""
+    parts = re.split(r"(?m)(?=^##\s+)", text)
+    return [p.strip() for p in parts if p.strip()]
+
+
+def _chunk_section(section, max_chars=CHUNK_CHARS, overlap=OVERLAP_CHARS):
+    """Chia 1 mục dài theo ranh giới đoạn văn (\n\n) kèm overlap."""
+    if len(section) <= max_chars:
+        return [section]
+    paras = [p.strip() for p in re.split(r"\n\s*\n", section) if p.strip()]
+    out, buf = [], ""
+    for p in paras:
+        if not buf:
+            buf = p
+        elif len(buf) + 2 + len(p) <= max_chars:
+            buf = buf + "\n\n" + p
+        else:
+            out.append(buf)
+            tail = buf[-overlap:].strip() if overlap and len(buf) > overlap else ""
+            buf = (tail + "\n\n" + p).strip() if tail else p
+    if buf:
+        out.append(buf)
+    # Fallback nếu 1 đoạn đơn vượt quá max_chars
+    final = []
+    for item in out:
+        if len(item) <= max_chars:
+            final.append(item)
+        else:
+            step = max(200, max_chars - overlap)
+            for i in range(0, len(item), step):
+                final.append(item[i:i + max_chars].strip())
+    return final
+
+
+def chunk_docs(docs, max_chars=CHUNK_CHARS, overlap=OVERLAP_CHARS):
+    """Tạo danh sách chunk có metadata. File `atomic=True` (Battle Drill) KHÔNG bị cắt đôi."""
     chunks = []
     for d in docs:
-        for i in range(0, len(d["text"]), size * 4):
-            chunks.append({"text": d["text"][i:i + size * 4], "source": d["source"]})
+        header = f"[{d['doc_id']} | echelon:{d['echelon']} | {d['category']}] {d['title']}"
+        if d["atomic"]:
+            chunks.append({
+                "text": f"{header}\n{d['text']}",
+                "source": d["source"],
+                "doc_id": d["doc_id"],
+                "title": d["title"],
+                "echelon": d["echelon"],
+                "category": d["category"],
+                "atomic": True,
+            })
+            continue
+        for sec in _split_sections(d["text"]):
+            for piece in _chunk_section(sec, max_chars=max_chars, overlap=overlap):
+                chunks.append({
+                    "text": f"{header}\n{piece}",
+                    "source": d["source"],
+                    "doc_id": d["doc_id"],
+                    "title": d["title"],
+                    "echelon": d["echelon"],
+                    "category": d["category"],
+                    "atomic": False,
+                })
     return chunks
 
 
-def build():
+def build(device="cpu"):
     docs = load_corpus()
+    if not docs:
+        raise RuntimeError(f"Không có file .md/.txt nào trong {config.RAG_CORPUS_DIR}")
     chunks = chunk_docs(docs)
-    print(f"[RAG] {len(docs)} docs -> {len(chunks)} chunks")
-    embedder = SentenceTransformer(config.RAG_EMBED_MODEL)
+    atomic_n = sum(1 for c in chunks if c["atomic"])
+    print(f"[RAG] {len(docs)} docs -> {len(chunks)} chunks ({atomic_n} atomic)")
+    embedder = SentenceTransformer(config.RAG_EMBED_MODEL, device=device)
     vecs = embedder.encode([c["text"] for c in chunks], normalize_embeddings=True).astype("float32")
     index = faiss.IndexFlatIP(vecs.shape[1])
     index.add(vecs)
     faiss.write_index(index, config.RAG_INDEX)
     with open(config.RAG_INDEX + ".pkl", "wb") as f:
         pickle.dump(chunks, f)
-    print(f"[RAG] index -> {config.RAG_INDEX} ({index.ntotal} vecs)")
+    print(f"[RAG] index -> {config.RAG_INDEX} ({index.ntotal} vecs, dim={vecs.shape[1]})")
 
 
 if __name__ == "__main__":
