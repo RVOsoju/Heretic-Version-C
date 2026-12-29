@@ -33,12 +33,21 @@ HUD tab "CQB ADVISOR" + dedup 60s (scene_cluster → plan cache)
 
 ## Phases
 
-| # | Phase | Effort |
-|---|-------|--------|
-| 1 | [VLM slow track](phase-01-vlm-slow-track.md) | 3d |
-| 2 | [RAG corpus + retriever](phase-02-rag-corpus.md) | 2d |
-| 3 | [LLM advisor + rules engine](phase-03-llm-advisor.md) | 3d |
-| 4 | [Dedup cache + HUD tab](phase-04-dedup-and-hud.md) | 2d |
+| # | Phase | Effort | Status |
+|---|-------|--------|--------|
+| 1 | [VLM slow track](phase-01-vlm-slow-track.md) | 3d | ✅ code (thiếu model GGUF) |
+| 2 | [RAG corpus + retriever](phase-02-rag-corpus.md) | 2d | ✅ code (chờ corpus user) |
+| 3 | [LLM advisor + rules engine](phase-03-llm-advisor.md) | 3d | ✅ code (Ollama qwen2.5:3b sẵn) |
+| 4 | [Dedup cache + HUD tab](phase-04-dedup-and-hud.md) | 2d | ✅ code (flag `--advisor`) |
+| 5 | [Setup deps + model + verify](phase-05-setup-and-verify.md) | 1d | 🔄 đang làm |
+
+## Setup (tối 28/12)
+
+- [x] `llama-cpp-python` (CPU AVX512), `sentence-transformers`, `faiss-cpu`
+- [x] Tải VLM `qwen2.5-vl-3b-q4km.gguf` (~2.2GB) vào `advisor/models/`
+- [x] Ollama `qwen2.5:3b` (đã có)
+- [ ] Verify: `python -m advisor.vlm_slow_track` mô tả frame mẫu ≤20s
+- [ ] Verify: `python -m heretic.heretic_phase4_hud --sim --advisor` (mock VLM/LLM) không crash
 
 ## Success criteria
 
