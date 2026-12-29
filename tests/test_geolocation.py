@@ -6,14 +6,14 @@ import math
 import random
 import sys
 
-from tactical_geolocation import (CameraPose, NOMINAL_ALT_M, NOMINAL_FOV_DEG,
+from heretic.tactical_geolocation import (CameraPose, NOMINAL_ALT_M, NOMINAL_FOV_DEG,
                                   angle_from_compass, bearing_label, focal_px,
                                   ground_to_pixel, offset_latlon, pixel_to_ground,
                                   point_in_camera_view, range_bearing,
                                   telemetry_from_pixel, uav_heading_deg)
-from tactical_height_anchor import SIM_FOV_DEG, SIM_UAV_ALT_M
-from tactical_telemetry_feed import EARTH_M_PER_DEG_LAT
-from test_harness import Harness
+from heretic.tactical_height_anchor import SIM_FOV_DEG, SIM_UAV_ALT_M
+from heretic.tactical_telemetry_feed import EARTH_M_PER_DEG_LAT
+from tests.test_harness import Harness
 
 W, H = 1280, 720
 SOLDIER = (21.0333, 105.7333)

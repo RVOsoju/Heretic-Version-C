@@ -19,11 +19,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from heretic_phase4_hud import FRAME_HEIGHT, FRAME_WIDTH, make_sim_frame
-from tactical_height_anchor import (SIM_FOV_DEG, SIM_UAV_ALT_M, height_anchor_scale,
+from heretic.heretic_phase4_hud import FRAME_HEIGHT, FRAME_WIDTH, make_sim_frame
+from heretic.tactical_height_anchor import (SIM_FOV_DEG, SIM_UAV_ALT_M, height_anchor_scale,
                                     sim_frame_scale)
-from tactical_tracker import TrackStore
-from test_harness import Harness
+from heretic.tactical_tracker import TrackStore
+from tests.test_harness import Harness
 
 FPS = 30
 N_FRAMES = 150

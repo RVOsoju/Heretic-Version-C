@@ -22,17 +22,19 @@ import cv2
 import numpy as np
 import torch
 
-from tactical_height_anchor import (MIN_ANCHOR_BOX_H_PX, SIM_FOV_DEG, SIM_UAV_ALT_M,
+from heretic.tactical_height_anchor import (MIN_ANCHOR_BOX_H_PX, SIM_FOV_DEG, SIM_UAV_ALT_M,
                                     sim_frame_scale)
-from tactical_hud_renderer import render_hud
-from tactical_radar_blips import BlipStore, frame_blips
-from tactical_slm import (DANGEROUS_TARGETS, TacticalAlertGater, call_ollama,
+from heretic.tactical_hud_renderer import render_hud
+from heretic.tactical_radar_blips import BlipStore, frame_blips
+from heretic.tactical_slm import (DANGEROUS_TARGETS, TacticalAlertGater, call_ollama,
                           evaluate_alert)
-from tactical_targets import (PIXEL_TO_METER, SOLDIER_GPS, build_tactical_data, build_uav_pose,
+from heretic.tactical_targets import (PIXEL_TO_METER, SOLDIER_GPS, build_tactical_data, build_uav_pose,
                               enemies_payload, minimap_units_from_feed)
-from tactical_telemetry_feed import TelemetryFeed, is_friendly_by_gps, read_soldier_gps
-from tactical_tracker import TrackStore
-from tactical_video_source import open_video_source
+from heretic.tactical_geolocation import (pixel_to_ground, point_in_camera_view,
+                                  range_bearing)
+from heretic.tactical_telemetry_feed import TelemetryFeed, is_friendly_by_gps, read_soldier_gps
+from heretic.tactical_tracker import TrackStore
+from heretic.tactical_video_source import open_video_source
 
 FRAME_WIDTH = 1280
 FRAME_HEIGHT = 720
@@ -130,6 +132,9 @@ def main():
                         help="La ban MUI CAMERA UAV (0=Bac, 90=Dong) nhap tay. KHAC --heading o tren "
                              "(do la heading cua lich, chi de xoay minimap). Dat khi node khong gui "
                              "hdg va UAV bay cham khong du 20m/10s de tu tinh tu 2 diem GPS")
+    parser.add_argument("--follow", action="store_true",
+                        help="Badge FOV + follow guidance variant B: huong + khoang cach "
+                             "tu UAV den target gan nhat cho phi cong bay tay")
     parser.add_argument("--sim-seconds", type=float, default=0.0, metavar="S",
                         help="Chay --sim IT NHAT S giay (lap lai vong 16 khung); 0 = mot vong. "
                              "Mot vong chi ~2s nen mac dinh khong du de node GPS gui du 20m")
@@ -175,6 +180,34 @@ def main():
     # vi heading can UAV bay >= 20m truoc khi giai duoc tu 2 diem GPS.
     geo_hist = []
     geo_state = None
+    follow_route_printed = False
+
+    def closest_danger_target(tactical):
+        """Target nguy hiem gan nhat (giong lua chon cua gater/SLM)."""
+        cands = [t for t in tactical
+                 if t.get("target") in DANGEROUS_TARGETS and t.get("side", "enemy") == "enemy"]
+        return min(cands, key=lambda t: t.get("distance_m", 1e9)) if cands else None
+
+    def fov_state(pose, tactical, frame_wh):
+        """(fov_in_view, follow_guidance) cho khung hien tai; None khi khong --follow."""
+        if not args.follow:
+            return None, None
+        if pose is None or not tactical or frame_wh is None:
+            return None, None
+        target = closest_danger_target(tactical)
+        if not target:
+            return None, None
+        x1, y1, x2, y2 = target["box"]
+        ground = pixel_to_ground(pose, (x1 + x2) / 2, y2, frame_wh[0], frame_wh[1])
+        if ground is None:
+            return None, None
+        in_view = point_in_camera_view(pose, ground, frame_wh[0], frame_wh[1])
+        follow = None
+        if args.follow:
+            d_uav, bearing = range_bearing((pose.lat, pose.lon), ground)
+            if d_uav <= 100.0:
+                follow = (d_uav, bearing, target.get("target", ""))
+        return in_view, follow
 
     def log_geo(pose, note):
         """In 1 dong khi geolocation chuyen trang thai. `note` la nguon cao bay
@@ -219,9 +252,11 @@ def main():
                 now = SIM_T0_S + sim_frame_i * SIM_FRAME_DT_S
                 sim_frame_i += 1
                 blips = frame_blips(blip_store, tactical, DANGEROUS_TARGETS, gps_units, now)
+                fov_in_view, follow_guidance = fov_state(uav_pose, tactical, (1280, 720))
                 out = render_hud(frame, tactical, alert, now, gps_units,
                                  flash=flash_left > 0, heading_deg=heading_deg,
-                                 blips=blips, dangerous_targets=DANGEROUS_TARGETS)
+                                 blips=blips, dangerous_targets=DANGEROUS_TARGETS,
+                                 fov_in_view=fov_in_view, follow_guidance=follow_guidance)
                 tag = "alert" if alert else "quiet"
                 path = f"sim_hud_{distance}m_{tag}.png"
                 cv2.imwrite(path, out)
@@ -269,6 +304,7 @@ def main():
     flash_left = 0
     cx = cy = None   # lay tu khung dau tien → hoat dong voi moi resolution
     frame_wh = None  # kich thuoc that cua khung anh — pixel -> duong ray can chinh no nay
+    uav_pose = None  # pose UAV khung truoc (badge dung khi freeze)
     geo_used = geo_fallback = 0
     fps_n, fps_t0 = 0, time.time()
     last_frame = None  # frame cuoi cung — freeze khi mat video (POS-ONLY/LOCAL)
@@ -351,10 +387,12 @@ def main():
                 # Telemetry chet -> build_uav_pose tra (None, "mat tin hieu") -> geo
                 # OFF ve anchor; "nominal" chi la ten nguon alt khi geo dang ON.
                 bar = "MAT LIEN KET - TELETEMETRY DA CUOI"
+            fov_in_view, follow_guidance = fov_state(uav_pose, tactical, frame_wh) if success else (None, None)
             hud = render_hud(frame, tactical, bar, now, gps_units,
                              flash=flash_left > 0, heading_deg=heading_deg,
                              blips=blips, dangerous_targets=DANGEROUS_TARGETS,
-                             mode_text=link_mode)
+                             mode_text=link_mode, fov_in_view=fov_in_view,
+                             follow_guidance=follow_guidance)
             if args.headless:
                 continue  # khong GUI — vong lap chay den khi kill (bench/test server)
             cv2.imshow("Heretic Tactical HUD - Phase 4", hud)

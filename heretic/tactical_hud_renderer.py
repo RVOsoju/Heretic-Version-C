@@ -18,7 +18,7 @@ import math
 import cv2
 import numpy as np
 
-from tactical_radar_blips import STATE_FADING, blips_from_legacy
+from heretic.tactical_radar_blips import STATE_FADING, blips_from_legacy
 
 # Mau sac BGR
 RED = (0, 0, 255)        # dich
@@ -40,7 +40,7 @@ MINIMAP_SIZE = 200
 WARN_RANGE_M = 100.0     # khoang cach toc do cua minimap: 100m = ra canh map
 
 
-def _text(frame, text, org, color, scale=0.55, thick=1, shadow=True):
+def put_text(frame, text, org, color, scale=0.55, thick=1, shadow=True):
     """putText co bong dem de doc duoc tren nen tuoi (cam)."""
     if shadow:
         cv2.putText(frame, text, (org[0] + 1, org[1] + 1),
@@ -56,13 +56,13 @@ def draw_military_bbox(frame, x1, y1, x2, y2, color, label):
     for cx, cy, sx, sy in pts:
         cv2.line(frame, (cx, cy), (cx + sx * L, cy), color, t, cv2.LINE_AA)
         cv2.line(frame, (cx, cy), (cx, cy + sy * L), color, t, cv2.LINE_AA)
-    _text(frame, label, (x1, max(0, y1 - 8)), color, 0.55, 1)
+    put_text(frame, label, (x1, max(0, y1 - 8)), color, 0.55, 1)
 
 
 def draw_soldier_marker(frame, cx, cy):
     """Lich minh (tam khung hinh): dau ngoac xanh duong + nhan."""
     cv2.drawMarker(frame, (cx, cy), BLUE, cv2.MARKER_CROSS, 22, 3, cv2.LINE_AA)
-    _text(frame, "SOLDIER", (cx + 14, cy + 5), BLUE, 0.5, 1)
+    put_text(frame, "SOLDIER", (cx + 14, cy + 5), BLUE, 0.5, 1)
 
 
 def _rot_xy(dx, dy, phi):
@@ -94,7 +94,7 @@ def draw_minimap(frame, blips, heading_deg=None):
     for ring_m in (25, 50, 100):
         rr = int(ring_m * px_per_m)
         cv2.circle(frame, (cx, cy), rr, (0, 90, 0), 1, cv2.LINE_AA)
-        _text(frame, str(ring_m), (cx + 3, cy - rr + 9), (0, 130, 0), 0.35, 1)
+        put_text(frame, str(ring_m), (cx + 3, cy - rr + 9), (0, 130, 0), 0.35, 1)
 
     # Don vi (do = dich, xanh = dong doi): clamp BAN KINH truoc khi xoay, roi moi
     # clamp pixel trong map. Clamp ban kinh khong phai tung truc, va clamp truoc khi
@@ -133,7 +133,7 @@ def draw_minimap(frame, blips, heading_deg=None):
                  int(cy - math.sin(a_n + da) * (r1 - 9)))
             cv2.line(frame, p1, q, (0, 220, 255), 2, cv2.LINE_AA)
         pn = (p1[0] + int(math.cos(a_n) * 9) - 4, p1[1] - int(math.sin(a_n) * 9) + 4)
-        _text(frame, "N", pn, (0, 220, 255), 0.5, 1)
+        put_text(frame, "N", pn, (0, 220, 255), 0.5, 1)
 
     # LICH MINH (xanh duong): tam
     cv2.circle(frame, (cx, cy), 6, BLUE, -1, cv2.LINE_AA)
@@ -161,12 +161,12 @@ def draw_alert_bar(frame, text, blink_on):
     cv2.line(frame, (0, y0), (w, y0), (0, 255, 255), 1, cv2.LINE_AA)
     if body:
         (tw, th), _ = cv2.getTextSize(body, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)
-        _text(frame, body, ((w - tw) // 2, y0 + bar_h // 2 + th // 2), fg, 0.8, 2)
+        put_text(frame, body, ((w - tw) // 2, y0 + bar_h // 2 + th // 2), fg, 0.8, 2)
 
 
 def render_hud(frame, tactical_data, alert_text, now, gps_units=(),
                flash=False, heading_deg=None, blips=None, dangerous_targets=None,
-               mode_text=None):
+               mode_text=None, fov_in_view=None, follow_guidance=None):
     """Gop toan bo HUD len khung hinh. tactical_data: list {target, distance_m,
     bearing}. alert_text: cau SLM hoac None. now: thoi diem (s) cho nhap chop.
     gps_units: don doi theo GPS thuc.
@@ -191,7 +191,7 @@ def render_hud(frame, tactical_data, alert_text, now, gps_units=(),
             name, color = "DAN THUONG", CIVILIAN
         else:
             name, color = "DICH", RED
-        label = f"{name} {t['distance_m']}m {t['bearing'].upper()}"
+        label = f"{name} {t['distance_m']}m {t['bearing'].upper()}" + (f" [{t.get('distance_source', 'pred').upper()}]" if t.get('distance_source') else "")
         draw_military_bbox(frame, x1, y1, x2, y2, color, label)
 
     if blips is None:
@@ -199,8 +199,16 @@ def render_hud(frame, tactical_data, alert_text, now, gps_units=(),
     draw_minimap(frame, blips, heading_deg=heading_deg)
 
     if mode_text is not None:  # badge che do link — goc trai tren (minimap nam goc phai)
-        _text(frame, f"[{mode_text}]", (12, 26),
+        put_text(frame, f"[{mode_text}]", (12, 26),
               MODE_COLORS.get(mode_text, (180, 180, 180)), 0.6, 2)
+
+    if fov_in_view is not None:  # badge FOV — tren cung giua (geometry do HUD tinh)
+        from tactical_hud_badges import draw_fov_badge
+        draw_fov_badge(frame, fov_in_view)
+
+    if follow_guidance is not None:  # follow variant B — goc trai duoi
+        from tactical_hud_badges import draw_follow_guidance
+        draw_follow_guidance(frame, *follow_guidance)
 
     blink_on = int(now * 2) % 2 == 0  # nhap 2Hz: 0.25s bat - 0.25s tat
     draw_alert_bar(frame, alert_text, blink_on)

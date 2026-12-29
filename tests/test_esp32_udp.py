@@ -7,8 +7,8 @@ import json
 import socket
 import time
 
-from tactical_telemetry_feed import TelemetryFeed
-from test_harness import Harness
+from heretic.tactical_telemetry_feed import TelemetryFeed
+from tests.test_harness import Harness
 
 PORT = 8891
 

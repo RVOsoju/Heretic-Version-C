@@ -17,7 +17,7 @@ import math
 import socket
 import time
 
-from tactical_telemetry_feed import EARTH_M_PER_DEG_LAT, TELEMETRY_PORT
+from heretic.tactical_telemetry_feed import EARTH_M_PER_DEG_LAT, TELEMETRY_PORT
 
 SOLDIER_DEFAULT = (21.0333, 105.7333)  # Tu Liem, Ha Noi
 

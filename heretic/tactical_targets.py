@@ -11,9 +11,10 @@ reference, khong copy — muon cap nhat vi tri thi phai thay gia tri trong dict.
 
 import math
 
-from tactical_geolocation import (NOMINAL_ALT_M, NOMINAL_FOV_DEG, NOMINAL_PITCH_DEG,
-                                  CameraPose, telemetry_from_pixel, uav_heading_deg)
-from tactical_height_anchor import FALLBACK_SCALE, height_anchor_scale
+from heretic.tactical_geolocation import (NOMINAL_ALT_M, NOMINAL_FOV_DEG, NOMINAL_PITCH_DEG,
+                                  CameraPose, nadir_exact_distance, telemetry_from_pixel,
+                                  uav_heading_deg)
+from heretic.tactical_height_anchor import FALLBACK_SCALE, height_anchor_scale
 
 PIXEL_TO_METER = FALLBACK_SCALE  # fallback m/px; moi box dung object-height anchor
 SOLDIER_GPS = {"lat": 21.0333, "lon": 105.7333, "location": "Tu Liem, Ha Noi"}
@@ -90,11 +91,27 @@ def build_tactical_data(results, center_x, center_y, scale, model_names, friendl
                 if tel is not None:
                     distance, direction, angle_deg = tel
                     geo = True
+            # Khoang cach DU DOAN (tam giac phan / anchor) — mac dinh
+            distance_pred, direction_pred, angle_pred = distance, direction, angle_deg
+            distance_exact = None
+            if geo_ready:
+                exact = nadir_exact_distance(pose, (x1, y1, x2, y2), soldier_latlon,
+                                             frame_wh[0], frame_wh[1])
+                if exact is not None:
+                    distance_exact = exact
+            # Khoang cach CHINH (nadir) khi khoi khung; mat khoi khung -> quay ve DU DOAN
+            if distance_exact is not None:
+                distance, direction, angle_deg = distance_exact
+                distance_source = "exact"
+            else:
+                distance, direction, angle_deg = distance_pred, direction_pred, angle_pred
+                distance_source = "pred"
             track_id = int(box.id[0]) if box.id is not None else None
             t = {
                 "target": class_name,
                 "track_id": track_id,
                 "distance_m": distance,
+                "distance_source": distance_source,
                 "bearing": direction,
                 "angle_deg": angle_deg,
                 "box": (x1, y1, x2, y2),

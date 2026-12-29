@@ -11,7 +11,7 @@ import argparse
 import socket
 import time
 
-from tactical_telemetry_feed import TELEMETRY_PORT
+from heretic.tactical_telemetry_feed import TELEMETRY_PORT
 
 
 def main():

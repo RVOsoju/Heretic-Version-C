@@ -29,10 +29,10 @@ import time
 import cv2
 import numpy as np
 
-from tactical_telemetry_feed import (EARTH_M_PER_DEG_LAT, STALE_AFTER_S,
+from heretic.tactical_telemetry_feed import (EARTH_M_PER_DEG_LAT, STALE_AFTER_S,
                                      TELEMETRY_PORT)
-from udp_position_sender import PositionSim
-from test_harness import Harness
+from tools.udp_position_sender import PositionSim
+from tests.test_harness import Harness
 
 VIDEO_FRAMES = 30
 VIDEO_FPS = 10            # ~3s video

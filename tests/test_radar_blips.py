@@ -18,13 +18,13 @@ import sys
 
 import numpy as np
 
-from tactical_hud_renderer import (BLUE, BLUE_DIM, CIVILIAN, MINIMAP_SIZE, RED, RED_DIM,
+from heretic.tactical_hud_renderer import (BLUE, BLUE_DIM, CIVILIAN, MINIMAP_SIZE, RED, RED_DIM,
                                    WARN_RANGE_M, _rot_xy, draw_minimap, render_hud)
-from tactical_radar_blips import (AFTERGLOW_S, BEARING_ANGLE, EMA_TAU_S, STALE_LIVE_S,
+from heretic.tactical_radar_blips import (AFTERGLOW_S, BEARING_ANGLE, EMA_TAU_S, STALE_LIVE_S,
                                   STATE_FADING, STATE_LIVE, BlipStore, blips_from_legacy,
                                   enemy_blips, frame_blips, polar_to_enu)
-from tactical_slm import DANGEROUS_TARGETS
-from test_harness import Harness
+from heretic.tactical_slm import DANGEROUS_TARGETS
+from tests.test_harness import Harness
 
 W, H = 1280, 720
 S = MINIMAP_SIZE

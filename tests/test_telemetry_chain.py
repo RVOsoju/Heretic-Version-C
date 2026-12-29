@@ -15,14 +15,14 @@ import types
 import cv2
 import numpy as np
 
-from heretic_phase4_hud import make_sim_frame
-from tactical_hud_renderer import render_hud
-from tactical_slm import TacticalAlertGater, evaluate_alert, template_alert
-from tactical_targets import (build_uav_pose, enemies_payload,
+from heretic.heretic_phase4_hud import make_sim_frame
+from heretic.tactical_hud_renderer import render_hud
+from heretic.tactical_slm import TacticalAlertGater, evaluate_alert, template_alert
+from heretic.tactical_targets import (build_uav_pose, enemies_payload,
                               minimap_units_from_feed)
-from tactical_telemetry_feed import (EARTH_M_PER_DEG_LAT, TelemetryFeed,
+from heretic.tactical_telemetry_feed import (EARTH_M_PER_DEG_LAT, TelemetryFeed,
                                      is_friendly_by_gps)
-from test_harness import Harness
+from tests.test_harness import Harness
 
 TEST_PORT = 8899  # tranh xung dot port 8888 san xuat
 SOLDIER = (21.0333, 105.7333)

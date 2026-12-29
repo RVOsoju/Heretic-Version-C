@@ -12,7 +12,7 @@ Chay (laptop, da co window mirror mo):
 import argparse
 import time
 
-from tactical_video_source import WindowSource
+from heretic.tactical_video_source import WindowSource
 
 
 def main():

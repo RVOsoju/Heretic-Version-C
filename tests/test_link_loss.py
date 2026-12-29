@@ -14,10 +14,10 @@ import sys
 import threading
 import time
 
-from tactical_telemetry_feed import (EARTH_M_PER_DEG_LAT, STALE_AFTER_S,
+from heretic.tactical_telemetry_feed import (EARTH_M_PER_DEG_LAT, STALE_AFTER_S,
                                      TelemetryFeed, flat_dist_m)
-from udp_position_sender import PositionSim
-from test_harness import Harness
+from tools.udp_position_sender import PositionSim
+from tests.test_harness import Harness
 
 TEST_PORT = 8898  # tranh xung port 8888 san xuat (8899 da cho test_telemetry_chain)
 SOLDIER = (21.0333, 105.7333)

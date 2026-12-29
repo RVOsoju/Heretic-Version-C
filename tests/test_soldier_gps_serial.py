@@ -4,9 +4,9 @@ Mock pyserial: khong can phan cuong. Chay: test_soldier_gps_serial.py
 import sys
 import types
 
-from test_harness import Harness
+from tests.test_harness import Harness
 
-import tactical_telemetry_feed as feed_mod
+import heretic.tactical_telemetry_feed as feed_mod
 
 
 class FakeSerial:

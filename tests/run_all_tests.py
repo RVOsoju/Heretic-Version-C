@@ -18,7 +18,7 @@ SLOW = ["test_tracking", "test_360p_precision", "test_degradation_modes"]
 
 def run_one(name):
     t0 = time.time()
-    r = subprocess.run([sys.executable, f"{name}.py"],
+    r = subprocess.run([sys.executable, "-m", f"tests.{name}"],
                        capture_output=True, text=True)
     tail = (r.stdout + r.stderr).strip().splitlines()[-1] if (r.stdout + r.stderr).strip() else "(no output)"
     return r.returncode == 0, time.time() - t0, tail

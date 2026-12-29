@@ -19,7 +19,7 @@ import cv2
 import numpy as np
 from ultralytics import YOLO
 
-from test_harness import Harness
+from tests.test_harness import Harness
 
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 CANVAS_JPG = os.path.join(ASSETS, "bus-720p-canvas.jpg")

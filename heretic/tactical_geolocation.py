@@ -22,12 +22,15 @@ qua lon, xa qua MAX_RANGE_M) -> HUD fallback ve object-height anchor.
 import math
 from collections import namedtuple
 
-from tactical_telemetry_feed import EARTH_M_PER_DEG_LAT
+from heretic.tactical_telemetry_feed import EARTH_M_PER_DEG_LAT
 
 # Tham so nominal khi chua do thuc te (UAV moi ve, chua bay test) — override bang CLI.
 NOMINAL_ALT_M = 30.0        # cao bay UAV (m)
 NOMINAL_FOV_DEG = 60.0      # FOV ngang camera (do)
 NOMINAL_PITCH_DEG = -30.0   # gimbal pitch (do; 0 = ngang, am = chui xuong) -> tilt 60
+NADIR_PITCH_DEG = -90.0     # gimbal chui thang xuong (nadir) — khoang cach CHINH
+NADIR_TOL_DEG = 3.0         # dung sai pitch de dem la nadir
+CENTER_TOL_PX = 15          # dung sai tam khung (px) de dem la "khoi khung"
 MAX_RANGE_M = 300.0         # guard khoang cach TU UAV toi muc tieu (khong phai tu linh)
 MIN_NADIR_DEG = 1.0         # guard: goc tu nadir qua nho (gan tren dau) -> mirror
 MAX_NADIR_DEG = 89.0        # guard: goc tu nadir qua lon (gan duong chan) -> d_noi no
@@ -180,6 +183,21 @@ def telemetry_from_pixel(pose, pixel_uv, soldier, frame_w, frame_h):
     if ground is None:
         return None
     dist, compass = range_bearing(soldier, ground)
+    return round(dist, 1), bearing_label(compass), angle_from_compass(compass)
+
+
+def nadir_exact_distance(pose, box, soldier, frame_w, frame_h):
+    """Khoang cach CHINH: pitch ~ -90 (nadir) + tam box trung tam khung -> target
+    nam dung duoi UAV -> lat/lon target = lat/lon UAV (GPS).
+    Tra (distance_m, bearing_label, angle_deg) hoac None (chua khoi khung / khong nadir).
+    Sai so = GPS (~3-5m), khong phu thuc FOV/alt/pitch."""
+    if not _pose_ok(pose) or abs(pose.pitch_deg - NADIR_PITCH_DEG) > NADIR_TOL_DEG:
+        return None
+    x1, y1, x2, y2 = box
+    cx, cy = (x1 + x2) / 2.0, (y1 + y2) / 2.0
+    if abs(cx - frame_w / 2.0) > CENTER_TOL_PX or abs(cy - frame_h / 2.0) > CENTER_TOL_PX:
+        return None
+    dist, compass = range_bearing(soldier, (pose.lat, pose.lon))
     return round(dist, 1), bearing_label(compass), angle_from_compass(compass)
 
 
