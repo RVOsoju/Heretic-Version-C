@@ -132,6 +132,8 @@ def main():
                         help="La ban MUI CAMERA UAV (0=Bac, 90=Dong) nhap tay. KHAC --heading o tren "
                              "(do la heading cua lich, chi de xoay minimap). Dat khi node khong gui "
                              "hdg va UAV bay cham khong du 20m/10s de tu tinh tu 2 diem GPS")
+    parser.add_argument("--advisor", action="store_true",
+                        help="Tab CQB ADVISOR (VLM+LLM+RAG, CPU, ~30s) — mac dinh TAT")
     parser.add_argument("--follow", action="store_true",
                         help="Badge FOV + follow guidance variant B: huong + khoang cach "
                              "tu UAV den target gan nhat cho phi cong bay tay")
@@ -173,6 +175,10 @@ def main():
 
     gater = TacticalAlertGater()
     tracker = TrackStore()
+    advisor = None
+    if args.advisor:
+        from advisor.advisor import Advisor
+        advisor = Advisor(lambda: last_frame, lambda: tactical).start()
     blip_store = BlipStore()  # minimap: EMA vi tri + afterglow cho blip dich
 
     # Pose UAV tinh lai moi khung (GPS cap nhat 1Hz). Chi log khi TRANG THAI DOI: log moi
@@ -393,6 +399,9 @@ def main():
                              blips=blips, dangerous_targets=DANGEROUS_TARGETS,
                              mode_text=link_mode, fov_in_view=fov_in_view,
                              follow_guidance=follow_guidance)
+            if args.advisor and advisor is not None and advisor.current_plan:
+                from advisor.advisor_panel import draw_advisor_panel
+                hud = draw_advisor_panel(hud, advisor.current_plan)
             if args.headless:
                 continue  # khong GUI — vong lap chay den khi kill (bench/test server)
             cv2.imshow("Heretic Tactical HUD - Phase 4", hud)
