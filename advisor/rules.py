@@ -1,8 +1,12 @@
 """Rules engine CQB — luật cứng trong CODE, LLM chỉ gọi tool.
 
 Validate plan TRƯỚC khi hiển thị. Sai 1 luật = plan bị loại (không hiện).
+Ưu tiên dùng `scene["facts"]` (dữ liệu thật từ YOLO+Tracker+GPS), fallback về
+`scene["actors"]` cho các bài test độc lập không có YOLO.
 """
 from dataclasses import dataclass
+
+NON_HOSTILE_ONLY = {"person", "civilian", "ally", "friend"}
 
 
 @dataclass
@@ -13,22 +17,36 @@ class RuleResult:
 
 
 def rule_no_fire_without_identification(plan, scene):
-    """'Không bao giờ đề xuất bắn khi chưa xác định mục tiêu'."""
-    if plan.get("action") == "fire" and not scene.get("actors"):
-        return RuleResult(False, "R1", "bắn khi chưa có actor xác định")
+    """R1: Không bao giờ đề xuất bắn khi chưa xác định mục tiêu thù địch (hoặc chỉ có dân thường)."""
+    if plan.get("action") != "fire":
+        return RuleResult(True, "R1", "")
+    facts = scene.get("facts")
+    if isinstance(facts, dict) and facts.get("total_detections", 0) > 0:
+        if not facts.get("has_hostile"):
+            return RuleResult(False, "R1", "bắn khi không có mục tiêu thù địch xác định")
+        return RuleResult(True, "R1", "")
+    actors = [str(a).lower() for a in scene.get("actors", [])]
+    hostiles = [a for a in actors if a not in NON_HOSTILE_ONLY]
+    if not hostiles:
+        return RuleResult(False, "R1", "bắn khi chưa có actor thù địch xác định")
     return RuleResult(True, "R1", "")
 
 
 def rule_friendly_fire(plan, scene):
-    """'Phải kiểm tra friendly fire' — có ally trong 50m thì cấm bắn."""
-    allies = [a for a in scene.get("actors", []) if a in ("ally", "friend")]
-    if plan.get("action") == "fire" and allies and plan.get("dist_m", 999) < 50:
+    """R2: Kiểm tra friendly fire — có đồng đội GPS (<50m) hoặc actor ally <50m thì cấm bắn."""
+    if plan.get("action") != "fire":
+        return RuleResult(True, "R2", "")
+    facts = scene.get("facts")
+    if isinstance(facts, dict) and facts.get("has_friendly_near_50m"):
+        return RuleResult(False, "R2", "friendly fire: đồng đội GPS < 50m")
+    allies = [str(a).lower() for a in scene.get("actors", []) if str(a).lower() in ("ally", "friend")]
+    if allies and plan.get("dist_m", 999) < 50:
         return RuleResult(False, "R2", "friendly fire: ally < 50m")
     return RuleResult(True, "R2", "")
 
 
 def rule_cover_before_move(plan, scene):
-    """Di chuyển chỉ sau khi có cover (tính năng đô thị)."""
+    """R3: Di chuyển chỉ sau khi có cover (tính năng đô thị)."""
     if plan.get("action") == "advance" and not plan.get("cover"):
         return RuleResult(False, "R3", "advance không cover")
     return RuleResult(True, "R3", "")

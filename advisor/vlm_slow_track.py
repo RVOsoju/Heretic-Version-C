@@ -14,15 +14,24 @@ import cv2
 import numpy as np
 
 from advisor import config
+from advisor.tactical_facts import (annotate_set_of_mark, format_facts_prompt,
+                                    summarize_tactical_facts)
 
-PROMPT = """You are a tactical scene analyst. Given the frame and YOLO detections,
-describe what is actually visible (terrain, cover/concealment, actors) in 1-2 short
-sentences and return ONLY valid JSON:
-{{"scene_desc": "<short factual scene description>", "actors": ["<visible actors>"],
- "actions": ["<observed actions>"], "scene_cluster": 0}}
+PROMPT = """You are a macro-terrain analyst for a UAV overhead camera.
+Targets are already detected and marked on the image (E=enemy soldier, ARMOR=military vehicle,
+CIV=civilian, ALLY=friendly GPS, VEH=civilian vehicle). Do NOT guess weapon details or interior
+room walls that are not visible from the air.
+Describe the visible macro terrain, likely cover/concealment around the marked targets, and
+return ONLY valid JSON:
+{{"terrain": "urban_street|intersection|alley|building_exterior|open_field|indoor_corridor|unknown",
+ "available_cover": "concrete_masonry|vehicles_only|foliage_or_wood|open_ground|unknown",
+ "scene_desc": "<1-2 concise factual sentences linking marked targets to terrain and cover>",
+ "actors": ["<visible classes>"],
+ "actions": ["<moving|static|approaching|taking_cover>"],
+ "scene_cluster": 0}}
 
-YOLO detections:
-{yolo_meta}
+Verified YOLO+Tracker+GPS facts:
+{tactical_facts}
 """
 
 
@@ -102,10 +111,12 @@ class VlmSlowTrack:
         self._load()
         frame = self.frame_getter()
         meta = self.meta_getter() or []
-        prompt = PROMPT.format(yolo_meta=json.dumps(meta))
+        facts = summarize_tactical_facts(meta)
+        prompt = PROMPT.format(tactical_facts=format_facts_prompt(facts))
         content = []
         if self._has_vision and frame is not None:
-            uri = _frame_to_data_uri(frame)
+            marked = annotate_set_of_mark(frame, meta)
+            uri = _frame_to_data_uri(marked)
             if uri:
                 content.append({"type": "image_url", "image_url": {"url": uri}})
         content.append({"type": "text", "text": prompt})
@@ -116,9 +127,15 @@ class VlmSlowTrack:
         )
         raw = out["choices"][0]["message"]["content"] or ""
         scene = _parse_json_object(raw)
+        scene.setdefault("terrain", "unknown")
+        scene.setdefault("available_cover", "unknown")
         scene.setdefault("scene_desc", raw.strip())
-        scene.setdefault("actors", [])
+        # Hợp nhất actors từ VLM + ground-truth YOLO/GPS (đảm bảo không bao giờ rơi mất 'ally'/'person'/'soldier')
+        vlm_actors = scene.get("actors") if isinstance(scene.get("actors"), list) else []
+        merged_actors = sorted(set(str(a).lower() for a in vlm_actors) | set(facts["actors"]))
+        scene["actors"] = merged_actors
         scene.setdefault("actions", [])
+        scene["facts"] = facts
         scene["scene_cluster"] = self._cluster(scene.get("scene_desc", ""))
         with self._lock:
             self.latest = scene

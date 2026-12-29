@@ -33,8 +33,9 @@ msdk-ios-app/
 # Local Mokxi CLI, auth config, and pulled simulation projects
 /.mokxi/
 
-# Advisor large local GGUF models, raw PDFs & generated FAISS index
+# Advisor large local GGUF models, raw PDFs, eval runs & generated FAISS index
 advisor/models/
 advisor/raw_pdfs/
+advisor/eval/runs/
 advisor/rag_index.faiss
 advisor/rag_index.faiss.pkl

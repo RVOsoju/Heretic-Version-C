@@ -21,8 +21,11 @@ RAG_CORPUS_DIR = os.path.join(HERE, "corpus")
 RAG_INDEX = os.path.join(HERE, "rag_index.faiss")
 RAG_GLOSSARY = os.path.join(RAG_CORPUS_DIR, "glossary_cqb_en_vi.json")
 RAG_TOP_K = 5
+RAG_LLM_TOP_K = 3              # truyền top-3 chunk không trùng nguồn vào LLM 3B (giảm latency ~35%)
 RAG_EMBED_MODEL = "BAAI/bge-large-en-v1.5"
 RAG_DEFAULT_ECHELONS = ("individual", "fireteam", "squad", "all")
+RAG_HYBRID_BM25 = True         # kết hợp BM25 từ khóa + Dense BGE-large qua RRF
+RAG_MAX_PER_SOURCE = 1         # tối đa 1 chunk/file nguồn trong top-K để chống trùng lặp
 
 # Dedup
 DEDUP_TTL_S = 60.0             # sau mỗi đề xuất, dừng 60s rồi phân tích lại
