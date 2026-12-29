@@ -175,6 +175,8 @@ def main():
 
     gater = TacticalAlertGater()
     tracker = TrackStore()
+    last_frame = None
+    tactical = []
     advisor = None
     if args.advisor:
         from advisor.advisor import Advisor
@@ -248,6 +250,7 @@ def main():
                                       if args.geo else (None, ""))
                 log_geo(uav_pose, geo_note)
                 frame, sim_box = make_sim_frame(distance, "Tây")
+                last_frame = frame.copy()
                 t = {"target": "soldier", "distance_m": distance,
                      "bearing": "Tây", "angle_deg": 180, "box": sim_box}
                 t["side"] = "friendly" if friendly_fn and friendly_fn(t) else "enemy"
@@ -263,6 +266,9 @@ def main():
                                  flash=flash_left > 0, heading_deg=heading_deg,
                                  blips=blips, dangerous_targets=DANGEROUS_TARGETS,
                                  fov_in_view=fov_in_view, follow_guidance=follow_guidance)
+                if args.advisor and advisor is not None and advisor.current_plan:
+                    from advisor.advisor_panel import draw_advisor_panel
+                    out = draw_advisor_panel(out, advisor.current_plan)
                 tag = "alert" if alert else "quiet"
                 path = f"sim_hud_{distance}m_{tag}.png"
                 cv2.imwrite(path, out)
@@ -270,6 +276,8 @@ def main():
                 time.sleep(0.1)
             if args.sim_seconds <= 0 or time.time() - sim_wall_t0 >= args.sim_seconds:
                 break
+        if advisor:
+            advisor.stop()
         if feed:
             feed.stop()
         return
@@ -416,6 +424,8 @@ def main():
     if args.geo:
         print(f"[GEO] Tong ket: {geo_used} muc tieu tinh bang tam giac phan GPS / "
               f"{geo_fallback} fallback ve object-height anchor")
+    if advisor:
+        advisor.stop()
     if feed:
         feed.stop()
 

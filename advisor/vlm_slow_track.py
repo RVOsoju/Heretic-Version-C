@@ -95,7 +95,7 @@ class VlmSlowTrack:
                                                    verbose=False)
                 self._has_vision = True
             self._vlm = Llama(model_path=config.VLM_MODEL, chat_handler=chat_handler,
-                              n_ctx=4096, n_threads=8, verbose=False)
+                              n_ctx=4096, n_threads=config.VLM_THREADS, verbose=False)
         if self._embedder is None:
             from sentence_transformers import SentenceTransformer
             self._embedder = SentenceTransformer("BAAI/bge-small-en-v1.5", device="cpu")

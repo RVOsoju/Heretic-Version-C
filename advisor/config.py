@@ -7,12 +7,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 VLM_MODEL = os.environ.get("ADVISOR_VLM_MODEL", os.path.join(HERE, "models", "qwen2.5-vl-3b-q4km.gguf"))
 VLM_MMPROJ = os.environ.get("ADVISOR_VLM_MMPROJ", os.path.join(HERE, "models", "mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf"))
 VLM_MAX_IMAGE_SIDE = 512       # resize khung trước khi đưa vào VLM (~180 token ảnh, ~11s CPU)
-VLM_INTERVAL_S = 30.0          # chạy mỗi 30s (luồng chậm)
+VLM_THREADS = int(os.environ.get("ADVISOR_CPU_THREADS", "6"))  # chừa luồng CPU cho YOLO + decode video
+VLM_INTERVAL_S = 30.0          # nghỉ 30s giữa các chu kỳ phân tích (luồng chậm tuần tự)
 VLM_TEMPERATURE = 0.3
 
 # LLM advisor — Qwen2.5-3B (tái dùng SLM qua Ollama, ép CPU để nhường VRAM cho YOLO)
 LLM_MODEL = os.environ.get("ADVISOR_LLM_MODEL", "qwen2.5:3b")
 LLM_NUM_GPU = int(os.environ.get("ADVISOR_LLM_NUM_GPU", "0"))
+LLM_NUM_THREAD = int(os.environ.get("ADVISOR_CPU_THREADS", "6"))
 LLM_INTERVAL_S = 30.0
 LLM_TEMPERATURE = 0.2
 
