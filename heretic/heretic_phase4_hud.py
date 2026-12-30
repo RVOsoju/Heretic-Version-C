@@ -138,6 +138,12 @@ def main():
                         help="Badge FOV + follow guidance variant B: huong + khoang cach "
                              "tu UAV den target gan nhat cho phi cong bay tay")
     parser.add_argument("--sim-seconds", type=float, default=0.0, metavar="S",
+                        help="Scenario AC6: target GT di chuyen, ground_to_pixel -> box")
+    parser.add_argument("--sim-out", default="sim_w7", metavar="PREFIX")
+    parser.add_argument("--sim-save-every", type=float, default=5.0, metavar="S")
+    parser.add_argument("--publish-est", action="store_true", help="Gui estimate 2Hz cho patrol sim")
+    parser.add_argument("--sim-point-at-target", action="store_true", help="UAV nose huong target")
+    parser.add_argument("--sim-min-seconds", type=float, default=0.0, metavar="S",
                         help="Chay --sim IT NHAT S giay (lap lai vong 16 khung); 0 = mot vong. "
                              "Mot vong chi ~2s nen mac dinh khong du de node GPS gui du 20m")
     parser.add_argument("--headless", action="store_true",
@@ -234,6 +240,35 @@ def main():
         else:
             print(f"[GEO] OFF — dung object-height anchor: {note}")
 
+    if args.sim_seconds > 0:
+        from heretic.tactical_sim_scene import SimScene
+        from heretic.tactical_geolocation import (CameraPose, pixel_to_ground,
+                                                  range_bearing)
+        scene = SimScene()
+        pose = CameraPose(soldier_latlon[0], soldier_latlon[1], 30.0, -30.0, 60.0, 270.0)
+        t0 = time.time()
+        last_save = 0.0
+        while time.time() - t0 < args.sim_seconds:
+            frame, box, gt = scene.frame_and_box(time.time(), pose)
+            if frame is None or box is None:
+                time.sleep(0.1)
+                continue
+            tel = pixel_to_ground(pose, (box[0] + box[2]) / 2, box[3], 1280, 720)
+            dist, bearing = range_bearing(soldier_latlon, tel) if tel else (999.0, 0.0)
+            t = {"target": "soldier", "distance_m": round(dist, 1), "bearing": "Tây",
+                 "angle_deg": bearing, "box": box, "side": "enemy"}
+            alert = evaluate_alert(enemies_payload([t]), gater, use_slm=args.slm)
+            if time.time() - last_save >= args.sim_save_every:
+                last_save = time.time()
+                render_hud(frame, [t], alert, time.time(),
+                           dangerous_targets=DANGEROUS_TARGETS)
+                cv2.imwrite(f"{args.sim_out}_{int(time.time())}.png", frame)
+            if args.publish_est and tel:
+                from heretic.tactical_sim_scene import publish_estimate
+                publish_estimate(tel)
+            time.sleep(0.1)
+        return
+
     if args.sim:
         sim_box = None
         flash_left = 0
@@ -257,7 +292,7 @@ def main():
                 tactical = [t]
                 alert = evaluate_alert(enemies_payload(tactical), gater, use_slm=args.slm)
                 flash_left = 3 if alert else max(0, flash_left - 1)  # flash 3 khung
-                gps_units = minimap_units_from_feed(feed, soldier_latlon)
+                gps_units = minimap_units_from_feed(feed, soldier_latlon, args.uav_node)
                 now = SIM_T0_S + sim_frame_i * SIM_FRAME_DT_S
                 sim_frame_i += 1
                 blips = frame_blips(blip_store, tactical, DANGEROUS_TARGETS, gps_units, now)
@@ -274,7 +309,7 @@ def main():
                 cv2.imwrite(path, out)
                 print(f"[{distance}m] {tag}: {alert or '-'} -> {path}")
                 time.sleep(0.1)
-            if args.sim_seconds <= 0 or time.time() - sim_wall_t0 >= args.sim_seconds:
+            if args.sim_min_seconds <= 0 or time.time() - sim_wall_t0 >= args.sim_min_seconds:
                 break
         if advisor:
             advisor.stop()
@@ -388,7 +423,7 @@ def main():
                 alert = None
                 flash_left = 0
                 time.sleep(0.033)  # freeze ~30fps; nhap nhay tinh theo dong ho (now)
-            gps_units = minimap_units_from_feed(feed, soldier_latlon)
+            gps_units = minimap_units_from_feed(feed, soldier_latlon, args.uav_node)
             now = time.time()
             blips = frame_blips(blip_store, tactical, DANGEROUS_TARGETS, gps_units, now)
             bar = alert
