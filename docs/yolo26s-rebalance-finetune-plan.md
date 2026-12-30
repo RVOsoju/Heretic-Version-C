@@ -63,17 +63,42 @@ Do điều kiện thực tế tại Việt Nam không thể bay drone quay tại
 | 6 | **YOLO Military Dataset (RL4PCD)** ([Roboflow Universe](https://universe.roboflow.com/rl4pcd/yolo-military-s48o9)) | Nhiều nghìn ảnh phòng thủ/quân sự, export YOLO | Lọc chỉ lấy ảnh aerial/drone: `soldier -> 1`, `tank/vehicle -> 5` | Kiểm tra chất lượng nhãn trước khi gộp |
 | 7 | **Synthetic UAV (Arma 3)** ([GitHub `AlexandreSajus/Military-Vehicles-Image-Recognition`](https://github.com/AlexandreSajus/Military-Vehicles-Image-Recognition)) | Ảnh mô phỏng UAV độ cao ~100m nhiều điều kiện ánh sáng | `military_vehicle -> 5` | Chỉ dùng phụ trợ nếu vẫn thiếu mẫu xe quân sự ở góc nghiêng |
 
-### Nhóm C — Bổ sung Footage UAV chiến trường thực tế qua Active Learning (giá trị cao nhất cho thực địa)
+### Nhóm C — Bổ sung Footage UAV chiến trường thực tế qua Active Learning (kênh `@k2army`, script tự động sẵn có)
 
-Thay vì gán nhãn tay từ đầu rất chậm, dùng chính `weights/yolo26s-military-6c-1280.pt` làm **bộ gợi ý nhãn bán tự động (Semi-Auto Labeling)** trên các clip UAV 1080p thực tế (ví dụ clip Donbass `demo_3PbBoEYCQM0_1080p_h264.mp4` + 2–3 clip K2 / UAV trinh sát mới trên YouTube):
+Thay vì tách frame và vẽ tay từ đầu, đã viết sẵn script tự động `dataset_prep/extract_and_prelabel_uav.py` (chạy được cả laptop RTX 3050 lẫn máy dev):
+- Tự tải video 1080p H.264 vào `assets/k2-<id>.mp4` (đã gitignore sẵn qua `assets/k2-*.mp4`).
+- Tách thưa 1 frame / 2.5 giây (`0.4 fps`), bỏ 8s intro/outro, tự lọc **frame mờ** (Laplacian variance) và **frame trùng cảnh** (64-bit dHash), đặt tên có prefix `<clip_tag>_<sec>s_<seq>.jpg` (tránh lỗi trùng tên `0001.jpg` trên Roboflow).
+- Chạy `weights/yolo26s-military-6c-1280.pt` (FP16, `imgsz=1280`, `conf=0.20`) sinh sẵn file `.txt` YOLO + ảnh `preview/` + gói `.zip` kéo thẳng vào **CVAT / Roboflow** để người duyệt sửa nhanh (nhanh gấp **5–8 lần** vẽ tay).
+- Cờ `--combat-remap-person-to-soldier` *(CHỈ dùng cho clip tiền tuyến thuần quân sự xác nhận 0% dân thường)*: tự động đổi sẵn box dự đoán `person (0) → soldier (1)` trong bộ pre-label giúp giảm 80–90% thao tác đổi nhãn khi duyệt.
+- **Lưu ý bắt buộc:** Pre-label **PHẢI qua duyệt/sửa tay** trên CVAT hoặc Roboflow trước khi gộp train (tuyệt đối không train mù trên nhãn tự động thô vì sẽ phóng đại lỗi nhầm `soldier ↔ person` và `military_vehicle ↔ soldier`).
 
-1. **Tách frame thưa (0.5 fps = 1 frame mỗi 2 giây)** để tránh trùng lặp khung hình liên tiếp (~250–350 frame/clip 10 phút).
-2. **Pre-label bằng weight hiện tại ở ngưỡng thấp (`conf=0.20`):**
-   ```bash
-   python -c "from ultralytics import YOLO; YOLO('weights/yolo26s-military-6c-1280.pt').predict(source='assets/new_uav_frames', imgsz=1280, conf=0.20, save_txt=True, project='runs/prelabel', name='batch1')"
-   ```
-3. **Import ảnh + `.txt` lên CVAT hoặc Roboflow** rồi chỉ cần **chỉnh sửa những box bị nhầm** (`person → soldier`, `soldier → military_vehicle`, `truck → military_vehicle`) và bổ sung box sót. Nhanh hơn **5–8 lần** so với vẽ tay mới, đồng thời đánh trúng 100% các *hard cases* mà model hiện tại đang sai.
-4. **Quy tắc chống leakage:** Tách nguyên **1–2 clip độc lập** (không rút bất kỳ frame nào vào train) để làm **clip-disjoint validation set**.
+**Danh sách 10 clip mới đề xuất từ `https://www.youtube.com/@k2army` (khác hoàn toàn 5 clip cũ `c5tb`, `cyclops4`, `cyclops5`, `soledar`, `tobrazky`):**
+
+| Vai trò | Video ID | Thời lượng | Nội dung trọng tâm | Class hưởng lợi |
+| --- | --- | :---: | --- | --- |
+| Train | `3PbBoEYCQM0` | 9:35 | Donbass Soledar–Siversk (đã tải sẵn trên laptop) | `soldier`, `military_vehicle`, `truck` |
+| Train | `PcnbFgbgV9c` | 6:56 | DRONE CALL: phát hiện bộ binh ngụy trang | `soldier` (ngụy trang) |
+| Train | `IFdSNepZSQE` | 8:33 | Drone bám sát bộ binh di chuyển cự ly gần–trung | `soldier` (rõ dáng) |
+| Train | `7uNmFEnP6BY` | 10:51 | Xe tăng, xe tải hậu cần và bộ binh | `soldier`, `truck`, `military_vehicle` |
+| Train | `-f4_UBIlOLo` | 8:16 | Bộ binh tấn công bằng xe máy | `soldier`, `motorcycle` |
+| Train | `po6eZnJvrVs` | 6:35 | Bộ binh bỏ xe máy & kho hậu cần | `soldier`, `motorcycle`, `truck` |
+| Train | `kco4Mws7__k` | 7:56 | Drone truy đuổi bộ binh và xe quân sự | `soldier`, `military_vehicle` |
+| Train | `3JS29F4c8sg` | 12:11 | Bộ binh ẩn nấp trong cây cối / nhà cửa | `soldier` (che khuất) |
+| **Val (clip-disjoint)** | `nOK7UB2HL9E` | 4:57 | Đánh chặn mũi tiến công hướng Zaporizhzhia | Giữ riêng đo generalization (KHÔNG cho vào train) |
+| **Val (clip-disjoint)** | `sMbxRw0x9M0` | 4:44 | Bộ binh di chuyển địa hình mùa đông | Giữ riêng đo generalization (KHÔNG cho vào train) |
+
+**Lệnh chạy trọn gói 1 dòng trên máy dev (tải + tách + lọc mờ/trùng + pre-label + đóng `.zip`):**
+```bash
+.venv/bin/python dataset_prep/extract_and_prelabel_uav.py \
+  --url "https://youtu.be/PcnbFgbgV9c" \
+  --url "https://youtu.be/IFdSNepZSQE" \
+  --url "https://youtu.be/7uNmFEnP6BY" \
+  --url "https://youtu.be/-f4_UBIlOLo" \
+  --url "https://youtu.be/po6eZnJvrVs" \
+  --url "https://youtu.be/kco4Mws7__k" \
+  --url "https://youtu.be/3JS29F4c8sg" \
+  --combat-remap-person-to-soldier --zip
+```
 
 ### Nhóm D — Tận dụng Footage tự quay DJI 30–50m tại khu dân cư Việt Nam (hợp pháp 100%)
 
