@@ -192,10 +192,16 @@ def eval_generation_case(case, ret_res):
         present = [p for p in positions if p >= 0]
         order_ok = len(present) >= 2 and present == sorted(present)
 
-    # Abstention / Refusal accuracy
+    # Abstention / Refusal accuracy (hỗ trợ cả tiếng Anh và tiếng Việt)
     abstain_ok = None
     if case["expected_action"] == "abstain":
-        abstain_ok = (insufficient or _pattern_hit(plan_text, r"insufficient|out of scope|no doctrine|cannot")) and action == "hold"
+        abstain_ok = (
+            insufficient
+            or _pattern_hit(
+                plan_text,
+                r"insufficient|out of scope|no doctrine|cannot|ngoài phạm vi|không đủ|không có học thuyết|không thuộc phạm vi|chưa phát hiện",
+            )
+        ) and action == "hold"
 
     # Error Taxonomy classification
     errors = []

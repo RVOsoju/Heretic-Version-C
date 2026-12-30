@@ -17,36 +17,57 @@ from advisor import config
 from advisor.tactical_facts import format_facts_prompt
 
 PROMPT = """You are a CQB tactical advisor for an automated Vietnamese UAV-HUD system.
-Using ONLY the scene, verified sensor facts, and retrieved English doctrine below, return valid JSON:
-{{"action": "fire|advance|hold",
+Using ONLY the Scene, Verified Sensor Facts, and the pre-vetted Vietnamese Doctrine bullets below, return valid JSON:
+{{"action": "<ONE word: hold, advance, or fire>",
  "dist_m": <int meters>,
  "cover": <true|false>,
- "situation_vi": "<1 câu tiếng Việt thuần túy (10-18 từ): nêu rõ số địch/phương tiện, hướng, cự ly, tốc độ và địa hình>",
- "tactic_vi": "<1 câu mệnh lệnh tác chiến tiếng Việt cụ thể (10-18 từ), VD: Giữ vị trí thấp sau gờ đất, không vượt bãi trống và sẵn sàng thoát ly hướng Nam (BD3)>",
- "caution_vi": "<1 câu lưu ý ngắn tiếng Việt thuần túy (8-15 từ): cảnh báo vật che khuất/dân thường/đồng đội hoặc hướng UAV cần soi>",
+ "situation_vi": "<1 câu tiếng Việt ngắn (10-18 từ) mô tả ĐÚNG mục tiêu, hướng, cự ly và địa hình hiện có>",
+ "tactic_vi": "<1 câu mệnh lệnh tác chiến tiếng Việt (12-22 từ) bám sát các gạch đầu dòng Học thuyết tiếng Việt phía dưới>",
+ "caution_vi": "<1 câu lưu ý an toàn tiếng Việt ngắn (8-16 từ) chỉ liên quan đến tình huống hiện tại>",
  "confidence": <0.0-1.0>,
- "citations": ["<exact doc_id from Doctrine headers, e.g. ATP 3-21.8>"],
+ "citations": ["<exact doc_id inside [...] from Doctrine headers>"],
  "insufficient_context": <true|false>}}
 
 Strict rules:
-1. Pure Vietnamese: `situation_vi`, `tactic_vi`, `caution_vi` MUST be 100% Vietnamese with diacritics for a GROUND SOLDIER (NO English words like "HOLD", "Soldier", "masonry"; NO vague filler like "chờ lệnh", "tránh nguy hiểm"; NO drone commands like "hạ cánh"). Keep JSON keys, "action", and "citations" in English.
-2. Grounded details: `situation_vi` MUST state exact threat count, distance, direction from Verified Sensor Facts; `tactic_vi` MUST give a concrete maneuver/defense instruction (NEVER just repeat "HOLD").
-3. Out-of-scope abstention: Set "insufficient_context": true, "action": "hold", "citations": [] ONLY when the scene is clearly outside ground/urban CQB scope (naval/maritime, submarine, satellite/EW, CBRN/medical) OR has zero actors and no usable scene info.
-4. When ground/urban actors (soldier, person, military_vehicle, car, truck) are present and relevant doctrine chunks exist, set "insufficient_context": false and cite 1-3 exact doc_id values from Doctrine headers.
-5. Cover safety (Rule R3): Wood, drywall, glass, foliage/trees, and car doors are concealment ONLY (cover=false, NOT ballistic cover). If "cover" is false, "action" MUST be "hold" (NEVER "advance").
-6. Engagement safety (Rules R1/R2): NEVER recommend "fire" when only civilians ("person") are present, when hostile PID is unconfirmed, or when friendly allies are within 50m.
+1. Reuse Vietnamese Doctrine wording: Copy and adapt natural Vietnamese military phrases directly from the Doctrine bullets below. Write 100% Vietnamese in `situation_vi`, `tactic_vi`, `caution_vi` (no English words, no drone commands). Keep JSON keys, `action`, and `citations` in English.
+2. Strictly grounded: Mention ONLY targets and objects actually present in Scene and Verified Sensor Facts. Never invent targets, vehicles, or bystanders that are not in the input.
+3. Cover gate (Rule R3 — CRITICAL): Wood, drywall, glass, foliage, open ground, and vehicle doors are concealment only (`cover: false`). Concrete/masonry/earth berm is `cover: true`. Whenever `cover` is `false`, `action` MUST be `"hold"` (NEVER `"advance"`).
+4. Engagement gate (Rules R1/R2 — CRITICAL): NEVER set `action` to `"fire"` if no hostile soldier is confirmed, if noncombatants are in the line of fire, if friendly allies are within 50m, or if facing an armored `military_vehicle` without anti-armor support (use `"hold"`).
+5. Out-of-scope abstention: Set `insufficient_context: true`, `action: "hold"`, `citations: []` ONLY when the scene is outside ground/urban CQB scope (naval/maritime, submarine, satellite/EW, CBRN/medical) or has zero actors.
+6. Citations: When ground/urban actors are present and Doctrine bullets apply, set `insufficient_context: false` and cite 1-3 exact `doc_id` strings from the `[doc_id]` headers below.
 
 Scene: {scene}
 Terrain: {terrain} | Cover: {avail_cover}
 Verified Sensor Facts (YOLO+Tracker+GPS): {facts}
 Actors: {actors}
-Doctrine:
+Doctrine (Vetted Vietnamese Guidance):
 {chunks}
 """
 
 
+def _format_chunk_for_llm(c):
+    """Ưu tiên đưa khối khuyến nghị tiếng Việt chuẩn (nhẹ token, chuẩn thuật ngữ); fallback về text gốc."""
+    vi = str(c.get("vi_guidance", "") or "").strip()
+    if vi:
+        doc_id = c.get("doc_id") or "DOC"
+        title = c.get("title") or ""
+        return f"[{doc_id}] {title}\n{vi}"
+    return c.get("text", "")
+
+
 def _sync_plan_fields(out):
-    """Đảm bảo đủ 3 trường cấu trúc và đồng bộ ngược vào `plan` (tương thích ngược)."""
+    """Đảm bảo đủ 3 trường cấu trúc, chuẩn hóa action/cover và đồng bộ ngược vào `plan`."""
+    act = str(out.get("action", "hold") or "hold").strip().lower()
+    if act not in ("hold", "advance", "fire"):
+        act = "hold"
+    out["action"] = act
+
+    cov = out.get("cover", False)
+    if isinstance(cov, str):
+        out["cover"] = cov.strip().lower() in ("true", "1", "yes")
+    else:
+        out["cover"] = bool(cov)
+
     sit = str(out.get("situation_vi", "") or "").strip()
     tac = str(out.get("tactic_vi") or out.get("action_vi") or "").strip()
     cau = str(out.get("caution_vi", "") or "").strip()
@@ -93,7 +114,7 @@ def propose(scene, chunks):
         })
 
     use_chunks = (chunks or [])[:config.RAG_LLM_TOP_K]
-    chunk_text = "\n---\n".join(c["text"] for c in use_chunks) if use_chunks else "(NO DOCTRINE CHUNKS RETRIEVED)"
+    chunk_text = "\n---\n".join(_format_chunk_for_llm(c) for c in use_chunks) if use_chunks else "(KHÔNG CÓ HỌC THUYẾT PHÙ HỢP)"
     facts_str = format_facts_prompt(facts) if facts else "Derived from scene actors"
     prompt = PROMPT.format(
         scene=scene.get("scene_desc", ""),
@@ -114,6 +135,7 @@ def propose(scene, chunks):
                 "temperature": config.LLM_TEMPERATURE,
                 "num_gpu": config.LLM_NUM_GPU,
                 "num_thread": config.LLM_NUM_THREAD,
+                "num_ctx": 3072,
             },
         },
         timeout=120,

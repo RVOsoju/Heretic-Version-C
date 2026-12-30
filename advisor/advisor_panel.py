@@ -38,28 +38,29 @@ _FONT_BOLD_CANDIDATES = (
     "C:/Windows/Fonts/tahomabd.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 )
-_FONTS = None
+_FONTS_CACHE = {}
 
 
-def _load_fonts():
-    global _FONTS
-    if _FONTS is not None:
-        return _FONTS
+def _load_fonts(hi_res=False):
+    key = "hi" if hi_res else "std"
+    if key in _FONTS_CACHE:
+        return _FONTS_CACHE[key]
     try:
         from PIL import ImageFont
         reg_path = next((p for p in _FONT_CANDIDATES if os.path.isfile(p)), None)
         bold_path = next((p for p in _FONT_BOLD_CANDIDATES if os.path.isfile(p)), reg_path)
         if reg_path:
-            _FONTS = (
-                ImageFont.truetype(bold_path, 15),
-                ImageFont.truetype(reg_path, 13),
-                ImageFont.truetype(reg_path, 12),
+            sizes = (20, 17, 15) if hi_res else (16, 14, 13)
+            _FONTS_CACHE[key] = (
+                ImageFont.truetype(bold_path, sizes[0]),
+                ImageFont.truetype(reg_path, sizes[1]),
+                ImageFont.truetype(reg_path, sizes[2]),
             )
-            return _FONTS
+            return _FONTS_CACHE[key]
     except Exception:
         pass
-    _FONTS = False
-    return _FONTS
+    _FONTS_CACHE[key] = False
+    return False
 
 
 def _strip_redundant_prefix(text):
@@ -135,9 +136,10 @@ def draw_advisor_panel(frame, plan):
     hdr = f"CỐ VẤN CQB [{'HỢP LỆ' if valid else 'BỊ CHẶN - RULE FAIL'}]"
     meta_line = f"{act_vi}  |  {dist_str}  |  {cover_vi}" + (f"  |  {terr_vi}" if terr_vi else "")
 
-    fonts = _load_fonts()
-    max_panel_w = min(430, max(300, frame.shape[1] // 2 - 24))
-    pad_x = 12
+    hi_res = frame.shape[1] >= 1600
+    fonts = _load_fonts(hi_res=hi_res)
+    max_panel_w = min(640 if hi_res else 450, max(320, frame.shape[1] // 2 - 24))
+    pad_x = 16 if hi_res else 12
     max_text_px = max_panel_w - pad_x * 2
 
     if fonts:
@@ -146,37 +148,37 @@ def draw_advisor_panel(frame, plan):
         widths = [f_bold.getlength(hdr), f_bold.getlength(meta_line)]
         widths.extend(f_reg.getlength(ln) for ln, _ in body_rows)
         widths.extend(f_small.getlength(f"Chặn: {rf}") for rf in rules_fail)
-        panel_w = min(max_panel_w, int(max(widths)) + pad_x * 2 + 4)
+        panel_w = min(max_panel_w, int(max(widths)) + pad_x * 2 + 6)
     else:
         body_rows = _build_structured_lines(plan, font=None)
         panel_w = max_panel_w
 
-    line_h = 18
+    line_h = 24 if hi_res else 20
     extra_lines = len(body_rows) + len(rules_fail)
-    panel_h = 58 + extra_lines * line_h
-    margin = 12
+    panel_h = (74 if hi_res else 62) + extra_lines * line_h
+    margin = 16 if hi_res else 12
     x1 = frame.shape[1] - margin
     y1 = frame.shape[0] - margin
     x0 = max(margin, x1 - panel_w)
-    y0 = max(224, y1 - panel_h)
+    y0 = max(230, y1 - panel_h)
     if y1 <= y0 + 40:
         return frame
 
     roi = frame[y0:y1, x0:x1]
-    overlay = np.full_like(roi, (18, 22, 18))
-    cv2.addWeighted(overlay, 0.76, roi, 0.24, 0, roi)
-    border_bgr = (0, 210, 120) if valid else RED
-    cv2.rectangle(frame, (x0, y0), (x1, y1), border_bgr, 1)
+    overlay = np.full_like(roi, (14, 18, 14))
+    cv2.addWeighted(overlay, 0.88, roi, 0.12, 0, roi)
+    border_bgr = (0, 225, 130) if valid else RED
+    cv2.rectangle(frame, (x0, y0), (x1, y1), border_bgr, 2)
 
     if fonts:
         from PIL import Image, ImageDraw
         pil_img = Image.fromarray(cv2.cvtColor(frame[y0:y1, x0:x1], cv2.COLOR_BGR2RGB))
         draw = ImageDraw.Draw(pil_img)
-        hdr_rgb = (255, 235, 0) if valid else (255, 80, 80)
-        draw.text((pad_x, 7), hdr, font=f_bold, fill=hdr_rgb)
-        draw.text((pad_x, 27), meta_line, font=f_bold, fill=(100, 240, 255))
+        hdr_rgb = (255, 240, 60) if valid else (255, 85, 85)
+        draw.text((pad_x, 9 if hi_res else 7), hdr, font=f_bold, fill=hdr_rgb)
+        draw.text((pad_x, 36 if hi_res else 29), meta_line, font=f_bold, fill=(110, 245, 255))
 
-        yy = 49
+        yy = 66 if hi_res else 52
         for ln, color in body_rows:
             draw.text((pad_x, yy), ln, font=f_reg, fill=color)
             yy += line_h

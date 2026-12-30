@@ -21,28 +21,28 @@ import numpy as np
 
 from heretic.tactical_radar_blips import STATE_FADING, blips_from_legacy
 
-_ALERT_FONT = None
+_ALERT_FONTS = {}
 _ALERT_FONT_PATHS = (
     "C:/Windows/Fonts/segoeuib.ttf",
     "C:/Windows/Fonts/arialbd.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 )
+_BEARING_ASCII = {"Đông": "DONG", "Tây": "TAY", "Bắc": "BAC", "Nam": "NAM"}
 
 
-def _get_alert_font():
-    global _ALERT_FONT
-    if _ALERT_FONT is not None:
-        return _ALERT_FONT
+def _get_alert_font(size=18):
+    if size in _ALERT_FONTS:
+        return _ALERT_FONTS[size]
     try:
         from PIL import ImageFont
         p = next((fp for fp in _ALERT_FONT_PATHS if os.path.isfile(fp)), None)
         if p:
-            _ALERT_FONT = ImageFont.truetype(p, 16)
-            return _ALERT_FONT
+            _ALERT_FONTS[size] = ImageFont.truetype(p, size)
+            return _ALERT_FONTS[size]
     except Exception:
         pass
-    _ALERT_FONT = False
-    return _ALERT_FONT
+    _ALERT_FONTS[size] = False
+    return False
 
 # Mau sac BGR
 RED = (0, 0, 255)        # dich
@@ -73,14 +73,20 @@ def put_text(frame, text, org, color, scale=0.55, thick=1, shadow=True):
 
 
 def draw_military_bbox(frame, x1, y1, x2, y2, color, label):
-    """Khung kiểu quân sư: 8 goc chu L thay vi khung hinh chuu nhat kín."""
+    """Khung kiểu quân sự: 8 góc chữ L + nhãn nền tối sắc nét."""
     L = max(12, int(0.22 * min(x2 - x1, y2 - y1)))
     t = 2
     pts = [(x1, y1, 1, 1), (x2, y1, -1, 1), (x1, y2, 1, -1), (x2, y2, -1, -1)]
     for cx, cy, sx, sy in pts:
         cv2.line(frame, (cx, cy), (cx + sx * L, cy), color, t, cv2.LINE_AA)
         cv2.line(frame, (cx, cy), (cx, cy + sy * L), color, t, cv2.LINE_AA)
-    put_text(frame, label, (x1, max(0, y1 - 8)), color, 0.55, 1)
+    scale = 0.62 if frame.shape[1] >= 1600 else 0.52
+    thick = 2
+    (tw, th), bl = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, thick)
+    lx = max(2, min(frame.shape[1] - tw - 8, x1))
+    ly = max(th + 6, y1 - 8)
+    cv2.rectangle(frame, (lx - 3, ly - th - 3), (lx + tw + 4, ly + bl + 1), (15, 18, 15), -1)
+    cv2.putText(frame, label, (lx, ly), cv2.FONT_HERSHEY_SIMPLEX, scale, color, thick, cv2.LINE_AA)
 
 
 def draw_soldier_marker(frame, cx, cy):
@@ -165,51 +171,52 @@ def draw_minimap(frame, blips, heading_deg=None):
 
 
 def draw_alert_bar(frame, text, blink_on):
-    """Hộp cảnh báo thu gọn sát góc trái dưới (không chắn tầm nhìn toàn cảnh & góc phải dưới).
-    Đỏ chớp 2Hz khi có cảnh báo; xanh gọn khi an toàn."""
+    """Hộp cảnh báo sắc nét sát góc trái dưới: chuyển đỏ đậm rõ khi có địch, xanh gọn khi an toàn."""
     h, w = frame.shape[:2]
     has_alert = text is not None
-    margin = 12
-    bar_h = 38 if has_alert else 32
+    hi_res = w >= 1600
+    margin = 16 if hi_res else 12
+    bar_h = (48 if has_alert else 40) if hi_res else (40 if has_alert else 34)
+    font_sz = 20 if hi_res else 16
 
-    if has_alert and blink_on:
-        bg, border, fg_rgb, fg_bgr = (18, 18, 130), (0, 220, 255), (255, 235, 0), YELLOW
-        body = text[:78]
-    elif has_alert:
-        bg, border, fg_rgb, fg_bgr = (15, 15, 45), (0, 90, 140), (140, 140, 90), (0, 120, 120)
-        body = text[:78]
+    if has_alert:
+        # Khung chuyển đỏ rõ ràng, chữ luôn nét sáng (chỉ đổi nhẹ độ sáng viền để dễ chú ý)
+        bg = (22, 22, 185) if blink_on else (18, 18, 145)
+        border = (0, 235, 255) if blink_on else (0, 150, 220)
+        fg_rgb, fg_bgr = (255, 245, 90), YELLOW
+        body = text[:82]
     else:
-        bg, border, fg_rgb, fg_bgr = (12, 42, 14), (0, 175, 60), (90, 235, 110), (0, 220, 0)
+        bg, border, fg_rgb, fg_bgr = (14, 52, 18), (0, 195, 75), (120, 250, 140), (0, 220, 0)
         body = "AN TOÀN - KHÔNG CẢNH BÁO"
 
-    font = _get_alert_font()
-    max_w = max(240, w // 2 - margin * 2)
+    font = _get_alert_font(font_sz)
+    max_w = max(260, w // 2 - margin * 2)
     if font:
         from PIL import Image, ImageDraw
         bbox = font.getbbox(body)
         tw = (bbox[2] - bbox[0]) if body else 180
-        box_w = min(max_w, tw + 24)
+        box_w = min(max_w, tw + 28)
     else:
         ascii_body = body.encode("ascii", "ignore").decode("ascii") or "AN TOAN"
-        (tw, _), _ = cv2.getTextSize(ascii_body, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 2)
-        box_w = min(max_w, tw + 24)
+        (tw, _), _ = cv2.getTextSize(ascii_body, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
+        box_w = min(max_w, tw + 28)
 
     x0, y1 = margin, h - margin
     x1, y0 = min(w - margin, x0 + box_w), max(margin, y1 - bar_h)
     roi = frame[y0:y1, x0:x1]
     overlay = np.full_like(roi, bg)
-    cv2.addWeighted(overlay, 0.80, roi, 0.20, 0, roi)
-    cv2.rectangle(frame, (x0, y0), (x1, y1), border, 1, cv2.LINE_AA)
+    cv2.addWeighted(overlay, 0.88, roi, 0.12, 0, roi)
+    cv2.rectangle(frame, (x0, y0), (x1, y1), border, 2, cv2.LINE_AA)
 
     if body:
         if font:
             pil_img = Image.fromarray(cv2.cvtColor(frame[y0:y1, x0:x1], cv2.COLOR_BGR2RGB))
             draw = ImageDraw.Draw(pil_img)
             ty = max(4, (bar_h - (bbox[3] - bbox[1])) // 2 - 2)
-            draw.text((12, ty), body, font=font, fill=fg_rgb)
+            draw.text((14, ty), body, font=font, fill=fg_rgb)
             frame[y0:y1, x0:x1] = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
         else:
-            put_text(frame, ascii_body, (x0 + 12, y0 + bar_h // 2 + 6), fg_bgr, 0.55, 2)
+            put_text(frame, ascii_body, (x0 + 14, y0 + bar_h // 2 + 6), fg_bgr, 0.6, 2)
 
 
 def render_hud(frame, tactical_data, alert_text, now, gps_units=(),
@@ -239,7 +246,8 @@ def render_hud(frame, tactical_data, alert_text, now, gps_units=(),
             name, color = "DAN THUONG", CIVILIAN
         else:
             name, color = "DICH", RED
-        label = f"{name} {t['distance_m']}m {t['bearing'].upper()}" + (f" [{t.get('distance_source', 'pred').upper()}]" if t.get('distance_source') else "")
+        bearing_txt = _BEARING_ASCII.get(t.get("bearing", ""), str(t.get("bearing", "")).upper())
+        label = f"{name} {t['distance_m']}m {bearing_txt}" + (f" [{t.get('distance_source', 'pred').upper()}]" if t.get('distance_source') else "")
         draw_military_bbox(frame, x1, y1, x2, y2, color, label)
 
     if blips is None:

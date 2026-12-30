@@ -93,7 +93,7 @@ def _load():
         _index = faiss.read_index(config.RAG_INDEX)
         with open(config.RAG_INDEX + ".pkl", "rb") as f:
             _chunks = pickle.load(f)
-        _bm25 = _SimpleBM25([c["text"] for c in _chunks])
+        _bm25 = _SimpleBM25([c.get("embed_text", c["text"]) for c in _chunks])
     return _embedder, _index, _chunks, _bm25
 
 
@@ -166,6 +166,7 @@ def retrieve(scene_desc, k=config.RAG_TOP_K, echelons=config.RAG_DEFAULT_ECHELON
         src = c["source"]
         item = {
             "text": c["text"],
+            "vi_guidance": c.get("vi_guidance", ""),
             "source": src,
             "doc_id": c.get("doc_id", ""),
             "title": c.get("title", ""),

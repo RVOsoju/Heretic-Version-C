@@ -16,3 +16,7 @@ Squad enters a multi-room building and advances through corridors, T-intersectio
 4. **Mark Cleared Rooms & Maintain Rear Security:** Designate uncleared doors continuously; mark cleared rooms clearly so follow-on personnel do not mistake uncleared spaces.
 5. **Stairwell Movement:** Assign dedicated upward security covering landings and overhead gaps while moving slowly step-by-step; avoid bunching on open landings.
 6. **Top-Down Preference & Consolidation:** When UAV/terrain allows roof or upper entry, clearing top-down uses gravity and limits enemy overhead advantage; consolidate floor by floor.
+
+### Khuyến nghị tác chiến chuẩn (Tiếng Việt)
+- Đánh chiếm nhà và quét hành lang/cầu thang (BD7): cô lập bên ngoài (cửa sổ, mái, lối thoát) bằng UAV trước khi vào, kiểm soát phòng đầu tiên làm bàn đạp.
+- Quét góc chữ L bằng cách cắt lát góc khuất; tại ngã ba chữ T hai người khóa hai nhánh, cử cảnh giới phía sau và hướng lên trên khi leo cầu thang; ưu tiên quét từ trên xuống nếu địa hình cho phép.

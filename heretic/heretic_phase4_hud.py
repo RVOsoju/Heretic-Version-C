@@ -27,7 +27,7 @@ from heretic.tactical_height_anchor import (MIN_ANCHOR_BOX_H_PX, SIM_FOV_DEG, SI
 from heretic.tactical_hud_renderer import render_hud
 from heretic.tactical_radar_blips import BlipStore, frame_blips
 from heretic.tactical_slm import (DANGEROUS_TARGETS, TacticalAlertGater, call_ollama,
-                          evaluate_alert)
+                          evaluate_alert, template_alert)
 from heretic.tactical_targets import (PIXEL_TO_METER, SOLDIER_GPS, build_tactical_data, build_uav_pose,
                               enemies_payload, minimap_units_from_feed)
 from heretic.tactical_geolocation import (pixel_to_ground, point_in_camera_view,
@@ -143,6 +143,8 @@ def main():
     parser.add_argument("--headless", action="store_true",
                         help="Khong mo cua so OpenCV (server khong GUI: bench/test degradation "
                              "link-loss). Vong lap chay den khi dung process (Ctrl+C/kill)")
+    parser.add_argument("--fullscreen", action="store_true",
+                        help="Mo cua so HUD khop toan man hinh (bam 'f' bat/tat, 'q'/Esc de thoat)")
     args = parser.parse_args()
 
     # Toa do lich: --gps-port (phan cuong) > --soldier-gps (thua tay) > muc dinh
@@ -308,7 +310,7 @@ def main():
     if args.headless:
         print("[HERETIC C - PHASE 4] HUD headless: khong mo cua so — dung bang Ctrl+C/kill")
     else:
-        print("🔥 [HERETIC C - PHASE 4] HUD san sang. Bam 'q' de thoat.")
+        print("[HERETIC C - PHASE 4] HUD san sang. Bam 'q' hoac Esc de thoat, 'f' de bat/tat khong vien.")
 
     yolo_device = "cpu" if args.cpu else (0 if torch.cuda.is_available() else "cpu")
     # FP16 chi chay tren GPU - bat khi --fp16 + co CUDA (CPU thi vo nghia)
@@ -325,6 +327,28 @@ def main():
     link_mode = None   # FULL / POS-ONLY / LOCAL — chi log khi doi trang thai
     def _on_term(signum, stack):
         raise KeyboardInterrupt  # SIGTERM (timeout/kill) -> cung duong Ctrl+C
+
+    win_name = "Heretic Tactical HUD - Phase 4"
+    is_borderless = False
+    disp_wh = None
+    if not args.headless:
+        cv2.namedWindow(win_name, cv2.WINDOW_NORMAL)
+        if args.fullscreen:
+            # Khớp toàn màn hình nhưng GIỮ thanh tiêu đề + nút X (không khóa cứng màn hình);
+            # đồng thời render chữ HUD ở độ phân giải gốc 1:1 của màn hình (vd 1920x1080) để chữ sắc nét.
+            try:
+                import ctypes
+                user32 = ctypes.windll.user32
+                sw, sh = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+                disp_wh = (sw, max(720, sh - 40))
+                cv2.resizeWindow(win_name, disp_wh[0], disp_wh[1])
+                cv2.moveWindow(win_name, 0, 0)
+                hwnd = user32.FindWindowW(None, win_name)
+                if hwnd:
+                    user32.ShowWindow(hwnd, 3)  # SW_MAXIMIZE
+            except Exception:
+                cv2.setWindowProperty(win_name, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
+                is_borderless = True
 
     signal.signal(signal.SIGTERM, _on_term)
     try:
@@ -374,7 +398,12 @@ def main():
                             geo_fallback += 1
                 tracker.prune()
                 alert = evaluate_alert(enemies_payload(tactical), gater, use_slm=args.slm)
-                flash_left = 3 if alert else max(0, flash_left - 1)  # flash 3 khung (~100ms @30fps, khong am)
+                # Gater chi ban 1 khung khi cat nguong (tranh spam SLM), nhung hop canh bao goc
+                # trai duoi PHAI giu trang thai DO lien tuc khi van con dich nguy hiem trong khung!
+                if alert is None:
+                    closest = closest_danger_target(tactical)
+                    if closest is not None:
+                        alert = template_alert(closest)
                 fps_n += 1
                 if fps_n % 30 == 0:  # bao FPS moi 30 khung de do realtime
                     fps = fps_n / (time.time() - fps_t0)
@@ -386,7 +415,6 @@ def main():
                 # (khong con giam sat gi nen "AN TOAN" la sai su that).
                 tactical = []
                 alert = None
-                flash_left = 0
                 time.sleep(0.033)  # freeze ~30fps; nhap nhay tinh theo dong ho (now)
             gps_units = minimap_units_from_feed(feed, soldier_latlon)
             now = time.time()
@@ -402,8 +430,22 @@ def main():
                 # OFF ve anchor; "nominal" chi la ten nguon alt khi geo dang ON.
                 bar = "MAT LIEN KET - TELETEMETRY DA CUOI"
             fov_in_view, follow_guidance = fov_state(uav_pose, tactical, frame_wh) if success else (None, None)
-            hud = render_hud(frame, tactical, bar, now, gps_units,
-                             flash=flash_left > 0, heading_deg=heading_deg,
+
+            # Render HUD o do phan giai goc man hinh (1:1 pixel) de chu tieng Viet khong bi mo khi phong to
+            render_frame = frame
+            render_tac = tactical
+            if disp_wh is not None and (frame.shape[1] != disp_wh[0] or frame.shape[0] != disp_wh[1]):
+                sx = disp_wh[0] / float(frame.shape[1])
+                sy = disp_wh[1] / float(frame.shape[0])
+                render_frame = cv2.resize(frame, disp_wh, interpolation=cv2.INTER_LINEAR)
+                render_tac = [
+                    {**t, "box": (int(t["box"][0] * sx), int(t["box"][1] * sy),
+                                  int(t["box"][2] * sx), int(t["box"][3] * sy))}
+                    for t in tactical
+                ]
+            # Bo nhap nhay do toan man hinh (flash=False): chi chuyen do hop canh bao goc trai duoi
+            hud = render_hud(render_frame, render_tac, bar, now, gps_units,
+                             flash=False, heading_deg=heading_deg,
                              blips=blips, dangerous_targets=DANGEROUS_TARGETS,
                              mode_text=link_mode, fov_in_view=fov_in_view,
                              follow_guidance=follow_guidance)
@@ -412,8 +454,18 @@ def main():
                 hud = draw_advisor_panel(hud, advisor.current_plan)
             if args.headless:
                 continue  # khong GUI — vong lap chay den khi kill (bench/test server)
-            cv2.imshow("Heretic Tactical HUD - Phase 4", hud)
-            if cv2.waitKey(1) & 0xFF == ord('q'):
+            cv2.imshow(win_name, hud)
+            key = cv2.waitKey(1) & 0xFF
+            if key in (ord('q'), 27):  # 'q' hoac Esc de thoat
+                break
+            if key == ord('f'):  # 'f' de bat/tat toan man hinh khong vien
+                is_borderless = not is_borderless
+                cv2.setWindowProperty(
+                    win_name,
+                    cv2.WND_PROP_FULLSCREEN,
+                    cv2.WINDOW_FULLSCREEN if is_borderless else cv2.WINDOW_NORMAL,
+                )
+            if cv2.getWindowProperty(win_name, cv2.WND_PROP_VISIBLE) < 1:
                 break
 
     except KeyboardInterrupt:

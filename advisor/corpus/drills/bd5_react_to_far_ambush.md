@@ -16,3 +16,7 @@ Element is ambushed from beyond close range (>50m), allowing sufficient maneuver
 4. **Coordinate Shift/Lift Fire:** Before any flanking element closes with enemy positions, leader orders shift or lift fire to prevent fratricide.
 5. **Decision Gate (Flank vs. Break Contact):** If enemy force is larger or includes armored vehicles, transition immediately to Battle Drill 3 (Break Contact) instead of assaulting.
 6. **Consolidate & Reorganize:** Secure terrain, verify friendly accountability, and update tactical picture.
+
+### Khuyến nghị tác chiến chuẩn (Tiếng Việt)
+- Bị phục kích cự ly xa trên 50m (BD5): không xung phong trực diện; lập tức vào vật che đỡ chắn đạn (tường, rãnh, bờ đất) và bắn áp chế kìm chân địch đã xác định.
+- Dùng UAV tìm đường cơ động có che đỡ để đánh tạt sườn, hoặc chuyển ngay sang thoát ly (BD3) nếu địch đông hơn hay có xe quân sự.

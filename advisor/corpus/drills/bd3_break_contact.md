@@ -16,3 +16,7 @@ Friendly element encounters a superior enemy force, armored vehicle (`military_v
 4. **Bound Away Sequentially:** The non-suppressing element bounds rapidly to the next covered position behind the overwatch line and establishes new overwatch.
 5. **Alternate Bounds Until Out of Contact:** Elements alternate overwatch and withdrawal until direct fire and visual contact are broken (verify via UAV overwatch that enemy is not pursuing along flanks).
 6. **Reassemble at Rally Point:** Account for personnel, establish security, and reassess route.
+
+### Khuyến nghị tác chiến chuẩn (Tiếng Việt)
+- Thoát ly tiếp xúc (BD3): khi gặp địch đông hơn, xe quân sự/thiết giáp hoặc địa hình bất lợi, chọn `hold` rồi tổ chức rút lui có yểm trợ về điểm tập kết an toàn.
+- Lợi dụng tường nhà, nếp gấp địa hình hoặc khói che khuất để rút luân phiên từng chặng; dùng UAV kiểm soát hai bên sườn tránh bị địch truy kích.

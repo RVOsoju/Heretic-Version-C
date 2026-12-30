@@ -16,3 +16,7 @@ Fireteam (2–4 personnel) must enter and clear a room inside a contested struct
 4. **Move to Points of Domination:** Each soldier moves directly along walls to assigned points of domination, clearing their immediate corner first, then sweeping toward the center of the room.
 5. **Maintain Overlapping Sectors & Strict PID:** Engage ONLY positively identified hostile threats (`soldier`); immediately withhold fire on civilians (`person`) or surrendered individuals and control muzzle discipline to avoid crossing friendly lanes.
 6. **Verify Dead Space & Call Clear:** Check furniture, closets, and secondary doors without exposing backs; announce "CLEAR" and establish security on remaining doorways before exiting.
+
+### Khuyến nghị tác chiến chuẩn (Tiếng Việt)
+- Đột nhập và kiểm soát phòng (BD6): ép sát tường ngoài cửa, không dừng lại trong hành lang tử thần (khung cửa); cắt lát góc khuất trước rồi vào nhanh theo hướng móc câu hoặc cắt chéo.
+- Di chuyển ngay tới điểm khống chế phòng, quét góc gần trước rồi vào giữa phòng; nhận diện chắc chắn địch, tuyệt đối không bắn dân thường hay cắt ngang đường bắn đồng đội.

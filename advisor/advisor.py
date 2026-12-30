@@ -80,9 +80,11 @@ class Advisor:
         self.vlm.stop()
 
     def _loop(self):
-        # Đợi có frame đầu tiên (poll nhẹ 0.5s) để ra đề xuất sớm thay vì ngủ 30s
+        # Đợi có frame đầu tiên rồi nhường 3s để cửa sổ HUD mở mượt trước khi nạp VLM/RAG
         while not self._stop.is_set() and self.frame_getter() is None:
             self._stop.wait(0.5)
+        if self._stop.wait(3.0):
+            return
         while not self._stop.is_set():
             try:
                 self.tick()

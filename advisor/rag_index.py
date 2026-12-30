@@ -17,8 +17,19 @@ from sentence_transformers import SentenceTransformer
 
 from advisor import config
 
-CHUNK_CHARS = 512 * 4   # ~512 token (~4 ký tự/token)
+CHUNK_CHARS = 2800      # đủ chứa trọn 1 section Anh + khối khuyến nghị chuẩn Tiếng Việt
 OVERLAP_CHARS = 64 * 4  # ~64 token overlap để không đứt ngữ cảnh
+_VI_BLOCK_RE = re.compile(r"\n*###\s+Khuyến nghị tác chiến chuẩn[^\n]*\n([\s\S]*)$")
+
+
+def _split_en_and_vi(section_text):
+    """Tách phần tiếng Anh (để embed/BM25 giữ nguyên retrieval) và khối khuyến nghị VI chuẩn."""
+    m = _VI_BLOCK_RE.search(section_text)
+    if not m:
+        return section_text.strip(), ""
+    en_part = section_text[:m.start()].strip()
+    vi_part = m.group(1).strip()
+    return en_part, vi_part
 
 
 def parse_frontmatter(raw_text):
@@ -103,8 +114,11 @@ def chunk_docs(docs, max_chars=CHUNK_CHARS, overlap=OVERLAP_CHARS):
     for d in docs:
         header = f"[{d['doc_id']} | echelon:{d['echelon']} | {d['category']}] {d['title']}"
         if d["atomic"]:
+            en_part, vi_part = _split_en_and_vi(d["text"])
             chunks.append({
                 "text": f"{header}\n{d['text']}",
+                "embed_text": f"{header}\n{en_part}",
+                "vi_guidance": vi_part,
                 "source": d["source"],
                 "doc_id": d["doc_id"],
                 "title": d["title"],
@@ -114,9 +128,13 @@ def chunk_docs(docs, max_chars=CHUNK_CHARS, overlap=OVERLAP_CHARS):
             })
             continue
         for sec in _split_sections(d["text"]):
+            en_sec, vi_sec = _split_en_and_vi(sec)
             for piece in _chunk_section(sec, max_chars=max_chars, overlap=overlap):
+                en_p, vi_p = _split_en_and_vi(piece)
                 chunks.append({
                     "text": f"{header}\n{piece}",
+                    "embed_text": f"{header}\n{en_p or en_sec}",
+                    "vi_guidance": vi_p or vi_sec,
                     "source": d["source"],
                     "doc_id": d["doc_id"],
                     "title": d["title"],
@@ -133,9 +151,13 @@ def build(device="cpu"):
         raise RuntimeError(f"Không có file .md/.txt nào trong {config.RAG_CORPUS_DIR}")
     chunks = chunk_docs(docs)
     atomic_n = sum(1 for c in chunks if c["atomic"])
-    print(f"[RAG] {len(docs)} docs -> {len(chunks)} chunks ({atomic_n} atomic)")
+    vi_n = sum(1 for c in chunks if c.get("vi_guidance"))
+    print(f"[RAG] {len(docs)} docs -> {len(chunks)} chunks ({atomic_n} atomic, {vi_n} with vetted VI)")
     embedder = SentenceTransformer(config.RAG_EMBED_MODEL, device=device)
-    vecs = embedder.encode([c["text"] for c in chunks], normalize_embeddings=True).astype("float32")
+    vecs = embedder.encode(
+        [c.get("embed_text", c["text"]) for c in chunks],
+        normalize_embeddings=True,
+    ).astype("float32")
     index = faiss.IndexFlatIP(vecs.shape[1])
     index.add(vecs)
     faiss.write_index(index, config.RAG_INDEX)

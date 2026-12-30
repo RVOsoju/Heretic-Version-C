@@ -39,3 +39,4 @@ advisor/raw_pdfs/
 advisor/eval/runs/
 advisor/rag_index.faiss
 advisor/rag_index.faiss.pkl
+tools/.launcher_prefs.json
