@@ -1,25 +1,44 @@
 # Kế hoạch bổ sung Dataset, Cân bằng Class & Warm Fine-Tune `yolo26s-military-6c-1280`
 
-Tài liệu handoff gửi sang máy dev (`4× RTX 5000 Ada`) nhằm khắc phục 2 lỗi chính ghi nhận khi chạy thực tế trên video UAV:
-1. Nhận nhầm `soldier` → `person` (dân thường) ở khoảng cách xa/mờ/đồ tối.
-2. Nhận nhầm `military_vehicle` (ngụy trang/đổ nát) ↔ `truck` hoặc tag nhầm điểm trên xe thành `soldier`.
+> **Handoff cho Claude trên máy dev (`4× RTX 5000 Ada`):**
+> Đọc file này trước khi chuẩn bị `heretic-6c-v2` và chạy fine-tune. Mọi số liệu baseline, tỷ lệ pha trộn, nguồn dataset ngoài, tham số warm fine-tune rút ngắn thời gian (~2–5 giờ thay vì nhiều ngày) và tiêu chí nghiệm thu đều đã chốt bên dưới.
+
+## 0. Tóm tắt thực thi nhanh (Execution Checklist cho máy dev)
+
+1. **Tải & lọc nguồn bổ sung (Mục 2):** Ưu tiên `AMAD-5` (Kaggle) + `KIIT-MiTA` (GitHub/Kaggle) + `Roboflow Aerial Soldiers / Military Equipment` + cắt frame 0.5 fps & semi-auto pre-label từ 2–3 clip UAV thực địa mới (và giữ 1–2 clip riêng làm **clip-disjoint val**). Nếu có clip tự quay DJI 30–50m khu dân cư VN thì đưa vào làm hard-negative `person`/`car`/`truck`.
+2. **Gộp & tái cân bằng (`dataset_prep/prepare_heretic_6c_dataset.py` → `dataset/heretic-6c-v2/`):**
+   - Áp `DOWNSAMPLE = {0: 0.45, 2: 0.15}` (giảm `person` từ 133.7k xuống ~60k, giữ `car` ~60k).
+   - Kéo `soldier` từ 7.3k lên **18k–25k box** (bổ sung nguồn mới + repeat ×2 nguồn thực địa chất lượng cao), kéo tỷ lệ `person : soldier` từ **18.4 : 1** xuống **~3 : 1 – 4 : 1**.
+   - In bảng đếm ảnh & box theo từng class trước khi train để xác nhận cân bằng.
+3. **Cập nhật 6 cờ warm fine-tune vào `train/train_military_yolo.py`** (`--lr0`, `--lrf`, `--cos-lr`, `--patience`, `--scale`, `--freeze`, tương thích ngược 100%, sửa đường dẫn `--base` nhận trực tiếp `weights/yolo26s-military-6c-1280.pt`).
+4. **Chạy Warm Fine-Tune 40 epoch ở `imgsz=1280`** (Mục 4.3, GPU `0,2`, `batch=32`, `lr0=0.002`, `cos_lr=True`, `copy_paste=0.15`, `close_mosaic=12`). Không đụng GPU 1 (user khác).
+5. **Nghiệm thu A/B (Mục 5):** So per-class P/R/mAP50 + Confusion Matrix (`soldier ↔ person`, `military_vehicle ↔ truck/soldier`) với baseline `yolo26s-military-6c-1280.pt` trước khi thay weight mặc định.
 
 ---
 
-## 1. Chẩn đoán mất cân bằng trong `heretic-6c` hiện tại
+## 1. Tổng hợp hiện trạng & Chẩn đoán mất cân bằng trong `heretic-6c`
 
-Theo `docs/dataset-capture-parameters.md` (31.663 ảnh / 291.962 box):
+Theo `docs/dataset-capture-parameters.md` và báo cáo chốt W9 `plans/reports/model-comparison-261204-1548-640-vs-1280-w9-report.md`:
 
-| Class ID | Tên class | Số box hiện tại (train) | Nguồn chính | Vấn đề |
-| --- | --- | ---: | --- | --- |
-| 0 | `person` | 133.663 | VisDrone + Mendeley | Áp đảo quá mạnh (`person : soldier = 18.4 : 1`) |
-| 1 | `soldier` | **7.273** | Mendeley (640) + K2 (1.467 ảnh) | **Quá ít**, thiếu đa dạng góc UAV & điều kiện mờ |
-| 2 | `car` | 63.434 | VisDrone (downsample 0.15) | Ổn |
-| 3 | `motorcycle` | 38.566 | VisDrone | Ổn |
-| 4 | `truck` | 16.225 | VisDrone | Dễ nhầm với xe tải quân sự |
-| 5 | `military_vehicle` | 32.801 | MVRSD + Mendeley + K2 | Nặng MVRSD nền sạch, thiếu xe ngụy trang/thực địa |
+- **Tổng số ảnh hiện tại:** **31.663 ảnh** (`25.737 train` / `3.041 val` / `~2.885 test`), tổng **291.962 box** trên tập train (sau downsample `car` 0.15).
+- **4 nguồn hiện có (100% góc aerial/UAV):** MVRSD (13.582 ảnh), VisDrone (9.209 ảnh), Mendeley (7.985 ảnh), K2 combat thật (1.467 ảnh — chỉ ở train).
+- **Baseline runtime hiện tại (`weights/yolo26s-military-6c-1280.pt`, best epoch 55, 30–35 FPS @1280 FP16 trên RTX 3050 laptop):**
+
+| Class ID | Tên class | # Box train hiện tại | Baseline P | Baseline R | Baseline mAP50 | Baseline mAP50-95 | Vấn đề thực tế |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 0 | `person` | **133.663** | **0.498** | 0.800 | 0.744 | 0.382 | Áp đảo nặng (`18.4 : 1` so với `soldier`), Precision thấp do kéo nhầm `soldier`/nền sang `person` |
+| 1 | `soldier` | **7.273** | 0.786 | 0.908 | 0.883 | 0.602 | **Quá ít box**, chỉ có 1.467 ảnh combat thật; ra video UAV xa/mờ dễ rơi sang `person` |
+| 2 | `car` | 63.434 | 0.938 | 0.614 | 0.843 | 0.587 | Ổn |
+| 3 | `motorcycle` | 38.566 | 0.393 | 0.799 | 0.661 | 0.331 | Precision thấp nhưng không phải lớp cảnh báo chính |
+| 4 | `truck` | 16.225 | **0.433** | **0.555** | **0.494** | 0.335 | **Lớp yếu nhất**, dễ nhập nhèm với xe tải quân sự |
+| 5 | `military_vehicle` | 32.801 | 0.846 | 0.955 | 0.952 | 0.700 | Nặng MVRSD nền sạch, thiếu xe ngụy trang/giáp lồng/đổ nát thực địa |
+| **Tổng** | **all (6 lớp)** | **291.962** | **0.649** | **0.772** | **0.763** | **0.489** | Tổng ảnh đã đủ lớn, nhưng **chưa cân bằng class & thiếu domain giao thoa** |
 
 Ngoài ra, nguồn dân sự (`VisDrone`) và nguồn thực địa (`K2`) **tách rời hoàn toàn bối cảnh** nên model ít học ranh giới `soldier` vs `person` và `military_vehicle` vs `truck` trong cùng khung hình.
+
+**Kết luận đánh giá hiện trạng:**
+- **Về tổng số ảnh (31.663 ảnh):** Đã đủ lớn cho kiến trúc `yolo26s` (không cần tăng phình lên 60k–100k ảnh).
+- **Về độ cân bằng & chất lượng phân bố:** **Chưa đạt cân bằng** — cần hạ tỷ lệ `person : soldier` từ **18.4 : 1** xuống **~3 : 1 – 4 : 1** và bổ sung mạnh ảnh thực địa có cả quân sự + dân sự trước khi train lại.
 
 ---
 
