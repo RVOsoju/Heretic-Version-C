@@ -136,7 +136,7 @@ def enemies_payload(tactical):
                 for t in tactical if t.get("side", "enemy") == "enemy"]}
 
 
-def minimap_units_from_feed(feed, soldier_latlon):
+def minimap_units_from_feed(feed, soldier_latlon, uav_node="uav"):
     """Tin hieu GPS -> [(dx_m, dy_m, 'friendly')] cho minimap.
     Khong feed / khong tin hieu: khong dot dong doi.
 
@@ -146,7 +146,7 @@ def minimap_units_from_feed(feed, soldier_latlon):
     if feed is None or not soldier_latlon:
         return []
     rel = feed.relative_positions(soldier_latlon)
-    rel.pop("uav", None)
+    rel.pop(uav_node, None)
     return [(dx, dy, "friendly") for dx, dy in rel.values()]
 
 
