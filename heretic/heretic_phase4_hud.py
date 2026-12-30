@@ -249,6 +249,11 @@ def main():
         t0 = time.time()
         last_save = 0.0
         while time.time() - t0 < args.sim_seconds:
+            # Pose that tu feed (uav_patrol_sim); fallback pose co dinh neu khong feed
+            if args.telemetry:
+                uav_pose, _ = build_uav_pose(feed, args, args.uav_node, geo_hist, time.time())
+                if uav_pose is not None:
+                    pose = uav_pose
             frame, box, gt = scene.frame_and_box(time.time(), pose)
             if frame is None or box is None:
                 time.sleep(0.1)

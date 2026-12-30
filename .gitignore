@@ -39,3 +39,6 @@ advisor/raw_pdfs/
 advisor/eval/runs/
 advisor/rag_index.faiss
 advisor/rag_index.faiss.pkl
+
+sim_w7_*.png
+sim_hud_*.png
