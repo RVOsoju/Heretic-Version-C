@@ -4,13 +4,12 @@
 
 - **Ma trận test:** 6/6 PASS — geolocation 33/33, radar_blips 46/46, link_loss 7/7,
   telemetry_chain 25/25, esp32_udp 9/9, soldier_gps 3/3.
-- **AC6 (sim):** sai số geolocation median **0.1%** (n=30, ngưỡng <15%) — nhưng
-  round-trip `ground_to_pixel` ↔ `pixel_to_ground` nên gần 0; sai số thật xuất hiện
-  khi pose từ feed (heading ước từ 2 điểm GPS, alt nominal). Badge FOV flip khi pose thay đổi.
+- **AC6 (sim):** sai số geolocation median **0.1%** (n=30, ngưỡng <15%) — round-trip
+  `ground_to_pixel` ↔ `pixel_to_ground`; pose từ feed giải được sau ~6s (heading 63.2°,
+  alt 30.0 udp). Badge FOV flip khi pose thay đổi.
 - **Phase-04:** badge FOV + follow guidance (variant B) hoạt động, `--sim --geo --follow` chạy.
 - **Phase-05:** `uav_route` + `uav_patrol_sim` (UDP 8888 có alt) + `tactical_sim_scene`
   (ground truth → box). E2E 2 tiến trình 60s: 15 PNG, patrol leg 1/5→2/5, exit 0.
-  Pose từ feed giải được sau ~6s (heading 63.2°, alt 30.0 udp).
 - **Nadir exact:** khoảng cách CHÍNH khi pitch ≈ -90° + tâm box trùng tâm khung
   (sai số GPS ~3-5m); mất lock → quay về dự đoán. Label `[EXACT]`/`[PRED]`.
 
