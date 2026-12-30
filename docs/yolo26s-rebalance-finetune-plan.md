@@ -1,0 +1,161 @@
+# Kế hoạch bổ sung Dataset, Cân bằng Class & Warm Fine-Tune `yolo26s-military-6c-1280`
+
+Tài liệu handoff gửi sang máy dev (`4× RTX 5000 Ada`) nhằm khắc phục 2 lỗi chính ghi nhận khi chạy thực tế trên video UAV:
+1. Nhận nhầm `soldier` → `person` (dân thường) ở khoảng cách xa/mờ/đồ tối.
+2. Nhận nhầm `military_vehicle` (ngụy trang/đổ nát) ↔ `truck` hoặc tag nhầm điểm trên xe thành `soldier`.
+
+---
+
+## 1. Chẩn đoán mất cân bằng trong `heretic-6c` hiện tại
+
+Theo `docs/dataset-capture-parameters.md` (31.663 ảnh / 291.962 box):
+
+| Class ID | Tên class | Số box hiện tại (train) | Nguồn chính | Vấn đề |
+| --- | --- | ---: | --- | --- |
+| 0 | `person` | 133.663 | VisDrone + Mendeley | Áp đảo quá mạnh (`person : soldier = 18.4 : 1`) |
+| 1 | `soldier` | **7.273** | Mendeley (640) + K2 (1.467 ảnh) | **Quá ít**, thiếu đa dạng góc UAV & điều kiện mờ |
+| 2 | `car` | 63.434 | VisDrone (downsample 0.15) | Ổn |
+| 3 | `motorcycle` | 38.566 | VisDrone | Ổn |
+| 4 | `truck` | 16.225 | VisDrone | Dễ nhầm với xe tải quân sự |
+| 5 | `military_vehicle` | 32.801 | MVRSD + Mendeley + K2 | Nặng MVRSD nền sạch, thiếu xe ngụy trang/thực địa |
+
+Ngoài ra, nguồn dân sự (`VisDrone`) và nguồn thực địa (`K2`) **tách rời hoàn toàn bối cảnh** nên model ít học ranh giới `soldier` vs `person` và `military_vehicle` vs `truck` trong cùng khung hình.
+
+---
+
+## 2. Nguồn Dataset & Video quân sự UAV bên ngoài đề xuất thu thập
+
+Do điều kiện thực tế tại Việt Nam không thể bay drone quay tại khu vực quân sự, ta chia nguồn bổ sung thành **4 nhóm bổ trợ lẫn nhau**:
+
+### Nhóm A — Dataset UAV / Aerial ưu tiên số 1 (đúng góc nhìn từ trên cao, có sẵn nhãn YOLO)
+
+| # | Tên Dataset & Link | Quy mô & Đặc điểm | Mapping sang `heretic-6c` (`0..5`) | Lưu ý / License |
+| --- | --- | --- | --- | --- |
+| 1 | **AMAD-5: Aerial Military Asset Detection** ([Kaggle](https://www.kaggle.com/datasets/rupankarmajumdar/amad-5-aerial-military-asset-detection-dataset)) | Góc UAV đa mục tiêu (đoàn xe, địa hình hỗn hợp), định dạng YOLO `.txt`, có cả quân sự lẫn dân sự cùng bối cảnh | `civilian -> 0`, `soldier -> 1`, `civilian_vehicle -> 2`, `military_tank -> 5`, `military_vehicle -> 5` | **Rất hợp để sửa lỗi nhầm `soldier ↔ person` và `mil_veh ↔ vehicle`** |
+| 2 | **KIIT-MiTA** ([GitHub `Sudip-329/KIIT-MiTA-website`](https://github.com/Sudip-329/KIIT-MiTA-website) / Kaggle search `KIIT-MiTA`) | ~1.700 ảnh drone độ phân giải cao, 4.100+ box duyệt tay bằng CVAT, YOLO format | `Soldier -> 1`; `Tank / Artillery / M. Rocket Launcher / Radar / Vehicle -> 5` *(kiểm tra mẫu lớp `Vehicle` trước khi map sang `5` hay `4`)*; bỏ `Missile` | **Educational & Research Use Only** (phù hợp đồ án học thuật) |
+| 3 | **Soldiers Aerial View** ([Roboflow Universe](https://universe.roboflow.com/tejreddym/soldiers-aerial_view)) | Chuyên biệt nhận diện quân nhân góc nhìn từ trên cao (UAV/aerial), export trực tiếp YOLOv8/11 `.txt` | `soldier -> 1` | Bù trực tiếp thiếu hụt class `soldier` góc UAV |
+| 4 | **Military Equipment Detection from Drones** ([Roboflow Universe](https://universe.roboflow.com/drones-dataset-jfgqt/military-equipment-detection-hfrae)) | Trang thiết bị / xe quân sự chụp từ drone, export trực tiếp YOLO `.txt` | Các lớp tăng/thiết giáp/xe quân sự → `5` | Bổ sung đa dạng góc bay nghiêng & cao cho `military_vehicle` |
+
+### Nhóm B — Dataset hỗn hợp lớn (CHỈ lấy subset lọc góc cao / ngụy trang)
+
+| # | Tên Dataset & Link | Quy mô & Đặc điểm | Mapping sang `heretic-6c` | Cảnh báo quan trọng |
+| --- | --- | --- | --- | --- |
+| 5 | **Military Assets Dataset (12 Classes — YOLOv8)** ([Kaggle](https://www.kaggle.com/datasets/rawsi18/military-assets-dataset-12-classes-yolo8-format)) | ~26.315 ảnh, có riêng lớp **`camouflage_soldier`** (lính ngụy trang) và `military_truck`, `military_tank`, `military_vehicle`, `civilian` | `civilian -> 0`; `soldier, camouflage_soldier -> 1`; `military_tank, military_truck, military_vehicle, military_artillery -> 5`; bỏ `weapon`, `trench`, `aircraft`, `warship` | **Trộn cả ảnh chụp ngang mặt đất!** Chỉ lọc ảnh góc cao/nghiêng hoặc giới hạn **≤15–20% tổng số `soldier` mới** để tránh kéo model lệch khỏi góc UAV |
+| 6 | **YOLO Military Dataset (RL4PCD)** ([Roboflow Universe](https://universe.roboflow.com/rl4pcd/yolo-military-s48o9)) | Nhiều nghìn ảnh phòng thủ/quân sự, export YOLO | Lọc chỉ lấy ảnh aerial/drone: `soldier -> 1`, `tank/vehicle -> 5` | Kiểm tra chất lượng nhãn trước khi gộp |
+| 7 | **Synthetic UAV (Arma 3)** ([GitHub `AlexandreSajus/Military-Vehicles-Image-Recognition`](https://github.com/AlexandreSajus/Military-Vehicles-Image-Recognition)) | Ảnh mô phỏng UAV độ cao ~100m nhiều điều kiện ánh sáng | `military_vehicle -> 5` | Chỉ dùng phụ trợ nếu vẫn thiếu mẫu xe quân sự ở góc nghiêng |
+
+### Nhóm C — Bổ sung Footage UAV chiến trường thực tế qua Active Learning (giá trị cao nhất cho thực địa)
+
+Thay vì gán nhãn tay từ đầu rất chậm, dùng chính `weights/yolo26s-military-6c-1280.pt` làm **bộ gợi ý nhãn bán tự động (Semi-Auto Labeling)** trên các clip UAV 1080p thực tế (ví dụ clip Donbass `demo_3PbBoEYCQM0_1080p_h264.mp4` + 2–3 clip K2 / UAV trinh sát mới trên YouTube):
+
+1. **Tách frame thưa (0.5 fps = 1 frame mỗi 2 giây)** để tránh trùng lặp khung hình liên tiếp (~250–350 frame/clip 10 phút).
+2. **Pre-label bằng weight hiện tại ở ngưỡng thấp (`conf=0.20`):**
+   ```bash
+   python -c "from ultralytics import YOLO; YOLO('weights/yolo26s-military-6c-1280.pt').predict(source='assets/new_uav_frames', imgsz=1280, conf=0.20, save_txt=True, project='runs/prelabel', name='batch1')"
+   ```
+3. **Import ảnh + `.txt` lên CVAT hoặc Roboflow** rồi chỉ cần **chỉnh sửa những box bị nhầm** (`person → soldier`, `soldier → military_vehicle`, `truck → military_vehicle`) và bổ sung box sót. Nhanh hơn **5–8 lần** so với vẽ tay mới, đồng thời đánh trúng 100% các *hard cases* mà model hiện tại đang sai.
+4. **Quy tắc chống leakage:** Tách nguyên **1–2 clip độc lập** (không rút bất kỳ frame nào vào train) để làm **clip-disjoint validation set**.
+
+### Nhóm D — Tận dụng Footage tự quay DJI 30–50m tại khu dân cư Việt Nam (hợp pháp 100%)
+
+Dù không có quân nhân thật, **300–500 frame tự quay bằng đúng chiếc DJI ở độ cao 30–50m, góc gimbal 30°–60°** tại khu dân cư / đường phố / bãi đất trống vẫn **cực kỳ giá trị**:
+- **Vai trò 1 — Hard-Negative cho `soldier` và `military_vehicle`:** Dạy model rằng người đi bộ mặc áo tối/đội mũ ở 30–50m là `person` (triệt báo động giả `soldier`), xe tải/xe bán tải/xe công trình là `truck`/`car` (triệt báo động giả `military_vehicle`).
+- **Vai trò 2 — Domain Calibration:** Khớp đúng đặc trưng ống kính, nén video, ánh sáng và kích thước pixel thực tế ở trần bay 30–50m của hệ thống.
+- Giữ riêng **~20% (1 clip ngắn)** để làm thước đo tỷ lệ báo động giả (`False Positive Rate` của `soldier` trên khu dân cư phải tiến về 0).
+
+---
+
+## 3. Cấu hình Tỷ lệ Pha trộn Dataset (`heretic-6c-v2`)
+
+Mục tiêu: hạ độ lệch `person : soldier` từ **18.4 : 1** xuống còn **~3 : 1 đến 4 : 1**, tăng tỷ trọng thực địa cho `soldier` & `military_vehicle`, nhưng vẫn giữ đủ 6 class để không tụt mAP dân sự.
+
+### 3.1. Điều chỉnh `DOWNSAMPLE` & Repeat trong `dataset_prep/prepare_heretic_6c_dataset.py`
+
+| Class | Hiện tại (`heretic-6c`) | Đề xuất (`heretic-6c-v2`) | Cách làm trong script |
+| --- | ---: | ---: | --- |
+| `0: person` | 133.663 | **~55.000 – 65.000** | Đổi `DOWNSAMPLE`: thêm `0: 0.45` (giảm nhẹ áp đảo nhưng vẫn đủ rất lớn cho độ chính xác dân thường) |
+| `1: soldier` | 7.273 | **~18.000 – 25.000** | Gộp AMAD-5 + KIIT-MiTA + Roboflow Aerial + Active-Learning combat + **repeat ×2** cho ảnh thực địa chất lượng cao (K2 + Donbass mới + AMAD-5) |
+| `2: car` | 63.434 | **~55.000 – 63.000** | Giữ `2: 0.15` như cũ |
+| `3: motorcycle` | 38.566 | **~35.000 – 38.000** | Giữ nguyên `1.0` |
+| `4: truck` | 16.225 | **~18.000 – 22.000** | Giữ nguyên `1.0` + bổ sung `truck` từ footage DJI 30–50m |
+| `5: military_vehicle` | 32.801 | **~38.000 – 45.000** | Bổ sung AMAD-5 + KIIT-MiTA + Active-Learning combat; nếu MVRSD quá áp đảo nền sạch thì có thể downsample MVRSD riêng ở mức `0.7` |
+
+### 3.2. Nguyên tắc Replay khi Warm Fine-Tune (chống quên kiến thức cũ)
+- **Phương án 1 — Full Balanced Fine-Tune (khuyến nghị trên 4× RTX 5000 Ada):** Dùng toàn bộ `heretic-6c-v2` (đã áp `DOWNSAMPLE = {0: 0.45, 2: 0.15}` + nguồn mới), warm-start từ `weights/yolo26s-military-6c-1280.pt`, chỉ chạy **40 epoch** (thay vì 100 epoch từ đầu).
+- **Phương án 2 — Fast Replay Fine-Tune (nhanh nhất, < 1–2 giờ):** Nếu chỉ muốn test nhanh nguồn mới trước, gom **100% ảnh mới** (AMAD-5 + KIIT-MiTA + Active-Learning + DJI 30–50m) + **trộn ngẫu nhiên 25–30% ảnh từ `heretic-6c` cũ (đủ cả 6 class)**, chạy **30 epoch** với `lr0=0.0015`.
+
+---
+
+## 4. Mẹo rút ngắn thời gian & Tham số Warm Fine-Tune trên Máy Dev (`4× RTX 5000 Ada`)
+
+Thay vì train từ đầu `yolo26s.pt` 100 epoch ở `imgsz=1280` (tốn nhiều ngày), **warm fine-tune trực tiếp từ `weights/yolo26s-military-6c-1280.pt`** giữ lại toàn bộ đặc trưng 1280 đã hội tụ, giúp rút thời gian xuống **còn ~2–5 giờ** (35–45 epoch trên 2 GPU `0,2`).
+
+### 4.1. Bảng tham số chuẩn khuyến nghị
+
+| Tham số | Train từ đầu (cũ) | Warm Fine-Tune (đề xuất) | Lý do |
+| --- | --- | --- | --- |
+| `--base` | `yolo26s.pt` | **`weights/yolo26s-military-6c-1280.pt`** | Khởi tạo ấm từ weight 6c-1280 hiện tại |
+| `--imgsz` | `1280` | **`1280`** | Khớp 1:1 độ phân giải inference trên HUD |
+| `--epochs` | `100` | **`40`** (kèm `patience=15`) | Đủ hội tụ khi warm-start, tự dừng sớm nếu bão hòa |
+| `--batch` | `32` (`0,2`) / `24` (`0`) | **`32`** (`0,2`) / **`24`** (`0`) | Giữ nguyên theo `train_1280_supervisor.sh` |
+| `lr0` | `0.01` (mặc định) | **`0.002`** (SGD) hoặc **`0.0005`** (AdamW) | **Quan trọng nhất:** LR quá cao sẽ phá vỡ trọng số cũ và gây catastrophic forgetting |
+| `lrf` / `cos_lr` | `0.01` / False | **`0.05` / `True`** | Hạ LR mượt theo đường cosine về cuối |
+| `warmup_epochs` | `3.0` | **`3.0`** | Ổn định gradient các epoch đầu khi gặp phân phối mới |
+| `mosaic` / `close_mosaic` | `1.0` / `10` | **`0.8` / `12`** | 12 epoch cuối tắt mosaic để khóa biên box & tỷ lệ vật thể thật ở 1280 |
+| `copy_paste` | `0.0` | **`0.15`** | **Cực hữu ích:** dán thêm instance `soldier` vào khung hình có `person`/`car`/`truck`, giúp model học trực tiếp ranh giới `soldier ↔ person` |
+| `mixup` | `0.0` | **`0.05`** | Nhẹ để chống overfit vào ảnh thực địa ít mẫu |
+| `scale` | `0.5` | **`0.6`** | Phủ rộng dải kích thước vật thể từ trần bay 30–50m tới 120m+ |
+| `hsv_h / hsv_s / hsv_v` | `0.015 / 0.7 / 0.4` | **`0.015 / 0.6 / 0.4`** | Chống lệ thuộc màu áo tối/ánh nắng |
+| `freeze` | `0` | **`0`** (hoặc `10` nếu tập mới rất nhỏ <2.000 ảnh) | Mở toàn bộ backbone khi có >5.000 ảnh mới; khóa 10 layer đầu nếu tập mới nhỏ |
+
+### 4.2. Gợi ý bổ sung CLI flags cho `train/train_military_yolo.py` (tương thích ngược 100%)
+
+Trên máy dev, có thể thêm 6 tham số tùy chọn sau vào `train/train_military_yolo.py` (mặc định giữ nguyên hành vi cũ, chỉ kích hoạt khi truyền cờ):
+
+```python
+# Trong argparse:
+p.add_argument("--lr0", type=float, default=0.01)
+p.add_argument("--lrf", type=float, default=0.01)
+p.add_argument("--cos-lr", action="store_true")
+p.add_argument("--patience", type=int, default=50)
+p.add_argument("--scale", type=float, default=0.5)
+p.add_argument("--freeze", type=int, default=0)
+
+# Truyền thêm vào model.train(...):
+lr0=args.lr0,
+lrf=args.lrf,
+cos_lr=args.cos_lr,
+patience=args.patience,
+scale=args.scale,
+freeze=args.freeze if args.freeze > 0 else None,
+```
+
+*(Lưu ý nhỏ trong `train/train_military_yolo.py`: nếu `--base` truyền đường dẫn tương đối `weights/yolo26s-military-6c-1280.pt` thì kiểm tra `Path(args.base)` tồn tại trực tiếp trước khi ghép `ROOT / args.base`, vì `ROOT` của file này nằm trong thư mục `train/`.)*
+
+### 4.3. Lệnh chạy mẫu trên máy dev (`GPU 0,2`)
+
+```bash
+.venv/bin/python train/train_military_yolo.py \
+  --base weights/yolo26s-military-6c-1280.pt \
+  --data dataset/heretic-6c-v2/heretic-6c-v2.yaml \
+  --epochs 40 --patience 15 \
+  --batch 32 --workers 8 --device 0,2 --imgsz 1280 \
+  --lr0 0.002 --lrf 0.05 --cos-lr \
+  --mosaic 0.8 --close-mosaic 12 --copy-paste 0.15 --mixup 0.05 --scale 0.6 \
+  --name yolo26s-military-6c-1280-v2
+```
+
+---
+
+## 5. Tiêu chí nghiệm thu (Validation Gate) trước khi thay weight mặc định
+
+So sánh A/B trực tiếp `yolo26s-military-6c-1280-v2.pt` với baseline `yolo26s-military-6c-1280.pt` (`mAP50 = 0.763`, `soldier recall = 0.908`):
+
+1. **Tổng thể & không quên class cũ:** `mAP50` tổng ≥ `0.76` và các class dân sự (`person`, `car`, `motorcycle`, `truck`) không tụt quá `1.5%` mAP50.
+2. **Confusion Matrix cải thiện đúng 2 điểm yếu:**
+   - Giảm rõ rệt ô nhầm `True=soldier → Pred=person`.
+   - Giảm rõ rệt ô nhầm `True=military_vehicle → Pred=soldier` và `Pred=truck`.
+3. **Kiểm thử thực địa clip-disjoint (ngoài tập train):**
+   - Chạy trên clip Donbass 1080p (`demo_3PbBoEYCQM0_1080p_h264.mp4`): tỷ lệ tag đúng `soldier` & `military_vehicle` tăng rõ rệt, ít nhảy nhãn giữa các frame.
+   - Chạy trên clip tự quay DJI 30–50m khu dân cư VN: tỷ lệ báo động giả `soldier` / `military_vehicle` ≈ **0%**.
+4. **Hiệu năng laptop (RTX 3050 4 GB VRAM, `--fp16`):** Giữ nguyên tốc độ **30–35 FPS** (vì kiến trúc `yolo26s` + `imgsz=1280` không thay đổi).
