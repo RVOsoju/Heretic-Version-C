@@ -1,18 +1,27 @@
 # Kế hoạch bổ sung Dataset, Cân bằng Class & Warm Fine-Tune `yolo26s-military-6c-1280`
 
-> **Handoff cho Claude trên máy dev (`4× RTX 5000 Ada`):**
+> **Handoff cho máy dev (`4× RTX 5000 Ada`):**
 > Đọc file này trước khi chuẩn bị `heretic-6c-v2` và chạy fine-tune. Mọi số liệu baseline, tỷ lệ pha trộn, nguồn dataset ngoài, tham số warm fine-tune rút ngắn thời gian (~2–5 giờ thay vì nhiều ngày) và tiêu chí nghiệm thu đều đã chốt bên dưới.
 
-## 0. Tóm tắt thực thi nhanh (Execution Checklist cho máy dev)
+## 0. Lộ trình thực thi xong trong 1 ngày (Execution Checklist cho Agent trên máy dev)
 
-1. **Tải & lọc nguồn bổ sung (Mục 2):** Ưu tiên `AMAD-5` (Kaggle) + `KIIT-MiTA` (GitHub/Kaggle) + `Roboflow Aerial Soldiers / Military Equipment` + cắt frame 0.5 fps & semi-auto pre-label từ 2–3 clip UAV thực địa mới (và giữ 1–2 clip riêng làm **clip-disjoint val**). Nếu có clip tự quay DJI 30–50m khu dân cư VN thì đưa vào làm hard-negative `person`/`car`/`truck`.
-2. **Gộp & tái cân bằng (`dataset_prep/prepare_heretic_6c_dataset.py` → `dataset/heretic-6c-v2/`):**
-   - Áp `DOWNSAMPLE = {0: 0.45, 2: 0.15}` (giảm `person` từ 133.7k xuống ~60k, giữ `car` ~60k).
-   - Kéo `soldier` từ 7.3k lên **18k–25k box** (bổ sung nguồn mới + repeat ×2 nguồn thực địa chất lượng cao), kéo tỷ lệ `person : soldier` từ **18.4 : 1** xuống **~3 : 1 – 4 : 1**.
-   - In bảng đếm ảnh & box theo từng class trước khi train để xác nhận cân bằng.
-3. **Cập nhật 6 cờ warm fine-tune vào `train/train_military_yolo.py`** (`--lr0`, `--lrf`, `--cos-lr`, `--patience`, `--scale`, `--freeze`, tương thích ngược 100%, sửa đường dẫn `--base` nhận trực tiếp `weights/yolo26s-military-6c-1280.pt`).
-4. **Chạy Warm Fine-Tune 40 epoch ở `imgsz=1280`** (Mục 4.3, GPU `0,2`, `batch=32`, `lr0=0.002`, `cos_lr=True`, `copy_paste=0.15`, `close_mosaic=12`). Không đụng GPU 1 (user khác).
-5. **Nghiệm thu A/B (Mục 5):** So per-class P/R/mAP50 + Confusion Matrix (`soldier ↔ person`, `military_vehicle ↔ truck/soldier`) với baseline `yolo26s-military-6c-1280.pt` trước khi thay weight mặc định.
+> **Nguyên tắc vàng để làm xong trọn gói trong 1 ngày mà KHÔNG bị tắc khâu vẽ nhãn tay hay làm hỏng model:**
+> - **Cân bằng 2 chiều từ ĐA NGUỒN** — tuyệt đối không cố cào 133k box `soldier` chỉ từ 1 kênh YouTube (sẽ làm model overfit chiến hào Ukraine). Thay vào đó: **hạ `person` xuống ~60k** (`DOWNSAMPLE = {0: 0.45}`) + **nạp ~5k–10k box `soldier` nhãn sạch có sẵn** từ `AMAD-5` / `KIIT-MiTA` / `Roboflow Aerial` + **repeat ×2** + **`copy_paste=0.15`** → đạt tỷ lệ cân bằng **`person : soldier ≈ 3 : 1 – 4 : 1`**.
+> - **KHÔNG train thẳng trên nhãn auto-label chưa qua người duyệt** (xem bằng chứng kiểm chứng ở Mục 2.C bên dưới). Do đó tách rõ **2 nhánh chạy song song** trong ngày:
+
+### Nhánh A — Train & ra weight `yolo26s-military-6c-1280-v2.pt` ngay trong ngày (0 tốn công vẽ tay)
+1. **Tải & map nguồn có sẵn nhãn sạch (Mục 2.A & 2.B):** `AMAD-5` (Kaggle) + `KIIT-MiTA` (GitHub/Kaggle) + `Roboflow Aerial Soldiers / Military Equipment` (và tùy chọn subset góc cao ≤15–20% của `Military Assets 12c`).
+2. **Build `dataset/heretic-6c-v2/` (Mục 3):**
+   - Cập nhật `DOWNSAMPLE = {0: 0.45, 2: 0.15}` (giảm `person` từ 133.7k → ~60k, giữ `car` ~60k).
+   - Bật **repeat ×2** cho nguồn thực địa chất lượng cao (`K2` cũ 1.467 ảnh + `AMAD-5` + `KIIT-MiTA`), kéo `soldier` lên **~18k–25k box**.
+   - **Audit bắt buộc trước khi bấm train:** in bảng tổng số ảnh + tổng box từng class (`0..5`) và xác nhận `person : soldier ≤ 4 : 1`, 0 file nhãn lỗi, val giữ nguyên tách sạch (không dính ảnh train).
+3. **Thêm 6 cờ warm fine-tune vào `train/train_military_yolo.py` (Mục 4.2):** `--lr0`, `--lrf`, `--cos-lr`, `--patience`, `--scale`, `--freeze` (tương thích ngược 100%, sửa đường dẫn `--base` nhận trực tiếp `weights/yolo26s-military-6c-1280.pt`).
+4. **Chạy Warm Fine-Tune 40 epoch @ `imgsz=1280` (Mục 4.3):** khởi tạo ấm từ `weights/yolo26s-military-6c-1280.pt`, GPU `0,2` (KHÔNG đụng GPU 1), `batch=32`, `lr0=0.002`, `lrf=0.05`, `cos_lr=True`, `copy_paste=0.15`, `close_mosaic=12` (~2–5 giờ xong trên 4× RTX 5000 Ada).
+5. **Nghiệm thu A/B (Mục 5):** So per-class P/R/mAP50 + Confusion Matrix (`soldier ↔ person`, `military_vehicle ↔ truck/soldier`) với baseline `yolo26s-military-6c-1280.pt` + chạy thử trên clip held-out trước khi thay weight mặc định.
+
+### Nhánh B — Chạy song song chuẩn bị lô `@k2army` mới (cho vòng duyệt CVAT/Roboflow)
+- Chạy lệnh 1 dòng `dataset_prep/extract_and_prelabel_uav.py` trên **7 clip train + 2 clip val (`nOK7UB2HL9E`, `sMbxRw0x9M0`)** ngay trên máy dev (Mục 2.C) để xuất sẵn các gói `.zip` pre-label (~1.200–1.500 frame sạch, ~2.500–3.500 box `soldier`).
+- Để sẵn `.zip` cho người duyệt/sửa nhanh trên **CVAT / Roboflow** (chỉ gộp vào vòng fine-tune v2.1 sau khi đã duyệt tay sạch sẽ). Nếu có thêm clip tự quay DJI 30–50m khu dân cư VN thì đưa vào cùng vòng đó làm hard-negative `person`/`car`/`truck`.
 
 ---
 
@@ -70,7 +79,17 @@ Thay vì tách frame và vẽ tay từ đầu, đã viết sẵn script tự đ�
 - Tách thưa 1 frame / 2.5 giây (`0.4 fps`), bỏ 8s intro/outro, tự lọc **frame mờ** (Laplacian variance) và **frame trùng cảnh** (64-bit dHash), đặt tên có prefix `<clip_tag>_<sec>s_<seq>.jpg` (tránh lỗi trùng tên `0001.jpg` trên Roboflow).
 - Chạy `weights/yolo26s-military-6c-1280.pt` (FP16, `imgsz=1280`, `conf=0.20`) sinh sẵn file `.txt` YOLO + ảnh `preview/` + gói `.zip` kéo thẳng vào **CVAT / Roboflow** để người duyệt sửa nhanh (nhanh gấp **5–8 lần** vẽ tay).
 - Cờ `--combat-remap-person-to-soldier` *(CHỈ dùng cho clip tiền tuyến thuần quân sự xác nhận 0% dân thường)*: tự động đổi sẵn box dự đoán `person (0) → soldier (1)` trong bộ pre-label giúp giảm 80–90% thao tác đổi nhãn khi duyệt.
-- **Lưu ý bắt buộc:** Pre-label **PHẢI qua duyệt/sửa tay** trên CVAT hoặc Roboflow trước khi gộp train (tuyệt đối không train mù trên nhãn tự động thô vì sẽ phóng đại lỗi nhầm `soldier ↔ person` và `military_vehicle ↔ soldier`).
+- **Lưu ý bắt buộc (đã kiểm chứng thực tế trên clip Donbass `3PbBoEYCQM0`):**
+  - Chạy thử trên laptop RTX 3050 FP16 mất **67 giây** cho clip 9:35: lọc còn **131 frame sạch không trùng** (bỏ 30 frame trùng + 63 frame rỗng thừa), thu được **318 box `soldier`** (trong đó **225/318 = 70.8% bị weight cũ đoán nhầm thành `person`** và được `--combat-remap-person-to-soldier` tự chuyển sẵn sang `soldier`!), kèm `14 military_vehicle`, `7 truck`, `2 motorcycle`.
+  - Tuy nhiên khi kiểm tra trực tiếp ảnh `preview/`, weight cũ vẫn có ca **bỏ sót xe con dân sự trên đường** và **bắt nhầm bụi cây/xe con ở ngưỡng `0.31` thành `military_vehicle`**. Do đó pre-label **PHẢI qua duyệt/sửa tay** trên CVAT hoặc Roboflow trước khi gộp train — tuyệt đối không train mù trên nhãn tự động thô để tránh khuếch đại lỗi sai.
+
+**Lệnh tách riêng 2 clip Val clip-disjoint (KHÔNG trộn vào train):**
+```bash
+.venv/bin/python dataset_prep/extract_and_prelabel_uav.py \
+  --url "https://youtu.be/nOK7UB2HL9E" \
+  --url "https://youtu.be/sMbxRw0x9M0" \
+  --combat-remap-person-to-soldier --zip
+```
 
 **Danh sách 10 clip mới đề xuất từ `https://www.youtube.com/@k2army` (khác hoàn toàn 5 clip cũ `c5tb`, `cyclops4`, `cyclops5`, `soledar`, `tobrazky`):**
 
