@@ -58,6 +58,14 @@ def train(args, base_path: Path, run_name: str, final_weight: Path) -> Path:
             mixup=args.mixup,
             copy_paste=args.copy_paste,  # synthesize extra instances of rare classes
             close_mosaic=args.close_mosaic,  # disable mosaic in the final N epochs
+            lr0=args.lr0,
+            lrf=args.lrf,
+            cos_lr=args.cos_lr,
+            patience=args.patience,
+            scale=args.scale,
+            freeze=args.freeze if args.freeze > 0 else None,
+            cache=args.cache,
+            pin_memory=args.pin_memory,
         )
     best = OUT_DIR / run_name / "weights" / "best.pt"
     shutil.copyfile(best, final_weight)
@@ -104,10 +112,19 @@ def main() -> None:
                    help="resume from <run>/weights/last.pt (continue from saved epoch after a crash/kill)")
     p.add_argument("--data", type=str, default=str(DATA_YAML),
                    help="data yaml used by --val-only (default: heretic-6c.yaml)")
+    # Warm fine-tune flags (back-compat: defaults keep old behavior)
+    p.add_argument("--lr0", type=float, default=0.01)
+    p.add_argument("--lrf", type=float, default=0.01)
+    p.add_argument("--cos-lr", action="store_true")
+    p.add_argument("--patience", type=int, default=50)
+    p.add_argument("--scale", type=float, default=0.5)
+    p.add_argument("--freeze", type=int, default=0)
+    p.add_argument("--cache", type=str, default=None, help="cache images in RAM (ram) or disk")
+    p.add_argument("--pin-memory", action="store_true", help="pin dataloader memory for faster H2D")
     args = p.parse_args()
 
-    if not DATA_YAML.exists():
-        raise SystemExit(f"Missing {DATA_YAML} — run prepare_heretic_6c_dataset.py first")
+    if not Path(args.data).exists():
+        raise SystemExit(f"Missing {args.data} — run prepare_heretic_6c_dataset.py first")
 
     run_name = args.name if args.name else run_name_for(args.base)
     final_weight = OUT_DIR / f"{run_name}.pt"
